@@ -75,6 +75,10 @@ export type InvoiceVatSummary = {
 };
 
 export type Invoice = {
+  /** Pakbonnummer als de factuur bij één levering hoort. */
+  deliveryNumber?: string;
+  /** Wanneer de factuur handmatig in Exact is geboekt. */
+  bookedInExactAt?: string | null;
   id: string;
   invoiceNumber: string;
   salesOrderId: string;

@@ -65,7 +65,7 @@ let memberCache: OrganizationMember[] | null = null;
 export async function loadMembers(force=false){ if(memberCache && !force) return memberCache; const response=await fetch("/api/members",{cache:"no-store"}); memberCache = response.ok ? await response.json() as OrganizationMember[] : []; return memberCache; }
 export function describeCreator(order:SalesOrder, members:OrganizationMember[]){ const member=members.find(m=>m.userId===order.createdBy); if(!member) return order.createdBy && members.length ? "Onbekende gebruiker" : "—"; const name=member.fullName || member.email; return member.agencyName ? `${name} · ${member.agencyName}` : name; }
 
-/** Een levering (pakbon) die nog in Exact gefactureerd moet worden. */
+/** Een levering (pakbon) waarvoor nog geen factuur in Stitch is gemaakt. */
 export type DeliveryToInvoice = { id:string; deliveryNumber:string; deliveryDate:string; orderId:string; orderNumber:string; orderDate:string; customerId:string; customerName:string; customerNumber:string; invoiceEmail:string; paymentDays:number; orderDiscountPercentage:number; quantity:number; subtotal:number; lines:{ productCode:string; productName:string; color:string; size:string; sku:string; quantity:number; unitPrice:number; discountPercentage:number; total:number }[] };
 export async function loadDeliveriesToInvoice(){ return parse<DeliveryToInvoice[]>(await fetch("/api/invoicing/deliveries",{cache:"no-store"})); }
-export async function setDeliveryInvoiced(id:string, invoiced:boolean){ return parse<{ok:boolean}>(await fetch(`/api/invoicing/deliveries/${encodeURIComponent(id)}`,{method:invoiced?"POST":"DELETE"})); }
+export async function createInvoiceForDelivery(deliveryId:string){ return parse<{id:string; invoiceNumber:string}>(await fetch("/api/invoices/from-delivery",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({deliveryId})})); }

@@ -147,3 +147,10 @@ export async function createInvoiceFromSalesOrder(
     },
   );
 }
+
+export async function setInvoiceBookedInExact(id: string, booked: boolean) {
+  return request<{ ok: boolean; booked: boolean }>(
+    `/api/invoices/${id}/exact`,
+    { method: booked ? "POST" : "DELETE" },
+  );
+}

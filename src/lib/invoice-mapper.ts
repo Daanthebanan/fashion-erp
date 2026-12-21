@@ -33,11 +33,15 @@ export function invoiceFromRow(
       profile.salesOrderNumber ?? "",
     ),
 
+    deliveryNumber: String(profile.deliveryNumber ?? ""),
+
+    bookedInExactAt: profile.bookedInExactAt ? String(profile.bookedInExactAt) : null,
+
     customerId: String(
       row.customer_id ?? "",
     ),
 
-    customerNumber: "",
+    customerNumber: String(profile.customerNumber ?? ""),
     customerName: String(
       profile.customerName ?? "",
     ),
@@ -58,9 +62,9 @@ export function invoiceFromRow(
       profile.vatInvoiceText ?? "",
     ),
 
-    contactPerson: "",
-    email: "",
-    city: "",
+    contactPerson: String(profile.contactPerson ?? ""),
+    email: String(profile.email ?? ""),
+    city: String(profile.city ?? ""),
 
     invoiceDate: String(
       row.invoice_date ?? "",
@@ -70,7 +74,7 @@ export function invoiceFromRow(
       row.due_date ?? "",
     ),
 
-    paymentDays: 30,
+    paymentDays: num(profile.paymentDays) || 30,
     paymentDiscountPercentage: 0,
     paymentDiscountDays: 0,
 
@@ -84,17 +88,17 @@ export function invoiceFromRow(
         ? row.status
         : "Concept",
 
-    subtotalBeforeDiscount: 0,
-    discountAmount: 0,
+    subtotalBeforeDiscount: num(profile.subtotalBeforeDiscount) || num(row.subtotal),
+    discountAmount: num(profile.discountAmount),
     subtotal: num(row.subtotal),
 
-    vatRate: 21,
+    vatRate: profile.vatRate === undefined ? 21 : num(profile.vatRate),
     vatAmount: num(row.vat),
     vatSummary: [],
 
     total: num(row.total),
 
-    notes: "",
+    notes: String(profile.notes ?? ""),
 
     lines: Array.isArray(row.invoice_lines)
       ? row.invoice_lines.map((line) => {
@@ -137,11 +141,10 @@ export function invoiceFromRow(
               l.line_total,
             ),
             vatCode:
-              p.vatCode === "0V" ||
-              p.vatCode === "2V"
+              (typeof p.vatCode === "string" && p.vatCode
                 ? p.vatCode
-                : "2V",
-            vatRate: 21,
+                : "2V") as Invoice["lines"][number]["vatCode"],
+            vatRate: p.vatRate === undefined ? 21 : num(p.vatRate),
             vatAmount: 0,
             vatSummary: [],
           };
@@ -157,7 +160,7 @@ export function invoiceFromRow(
         }))
       : [],
 
-    sentAt: null,
+    sentAt: profile.sentAt ? String(profile.sentAt) : null,
     createdAt: String(
       row.created_at ?? "",
     ),

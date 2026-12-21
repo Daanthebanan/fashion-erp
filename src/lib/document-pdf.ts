@@ -13,7 +13,7 @@ import {
   type SalesOrder,
   type SalesOrderLine,
 } from "@/lib/sales";
-import { getInvoiceById } from "@/lib/invoices";
+import { getInvoiceById, type Invoice } from "@/lib/invoices";
 import { fetchSuppliers } from "@/lib/suppliers";
 import {
   getCreditNoteById,
@@ -72,6 +72,8 @@ type DocumentLanguage = "nl" | "en";
 
 type DocumentDefinition = {
   documentType: BusinessDocumentType;
+  /** Nog te betalen bedrag (factuur): totaal min wat al is betaald. */
+  amountDue?: number;
   title: string;
   number: string;
   date: string;
@@ -1314,10 +1316,29 @@ async function getPurchaseDefinition(
   };
 }
 
-function getInvoiceDefinition(
+/**
+ * Facturen staan in de database. Haal de factuur daar op; val alleen terug op
+ * de oude lokale opslag als dat niet lukt.
+ */
+async function loadInvoiceForDocument(referenceId: string): Promise<Invoice | null> {
+  try {
+    const response = await fetch(`/api/invoices/${encodeURIComponent(referenceId)}`, {
+      cache: "no-store",
+    });
+    if (response.ok) {
+      const data = (await response.json()) as Invoice;
+      if (data?.id) return data;
+    }
+  } catch {
+    // val terug op de lokale opslag
+  }
+  return getInvoiceById(referenceId);
+}
+
+async function getInvoiceDefinition(
   referenceId: string,
-): DocumentDefinition {
-  const invoice = getInvoiceById(referenceId);
+): Promise<DocumentDefinition> {
+  const invoice = await loadInvoiceForDocument(referenceId);
 
   if (!invoice) {
     throw new Error("Factuur niet gevonden.");
@@ -1434,6 +1455,9 @@ function getInvoiceDefinition(
         label: "Verkooporder",
         value: invoice.salesOrderNumber || "—",
       },
+      ...(invoice.deliveryNumber
+        ? [{ label: "Pakbon", value: invoice.deliveryNumber }]
+        : []),
       {
         label: "Vervaldatum",
         value: formatDate(invoice.dueDate),
@@ -1464,8 +1488,16 @@ function getInvoiceDefinition(
     subtotal: invoice.subtotal,
     vat: invoice.vatAmount,
     total: invoice.total,
+    amountDue: Math.max(
+      0,
+      invoice.total -
+        (invoice.payments ?? []).reduce(
+          (sum, payment) => sum + (Number(payment.amount) || 0),
+          0,
+        ),
+    ),
     currency: "EUR",
-    notes: invoice.notes || "",
+    notes: [invoice.vatInvoiceText, invoice.notes].filter(Boolean).join("\n"),
     filename: sanitizeFilename(
       `Factuur-${invoice.invoiceNumber}.pdf`,
     ),
@@ -1912,8 +1944,11 @@ function buildInvoicePaymentQrPayload(
     return "";
   }
 
+  // De begunstigde moet de naam van de rekeninghouder zijn (juridische
+  // naam), anders geeft de bank van de klant bij de naamcontrole
+  // (Verification of Payee) een waarschuwing.
   const companyName = normalizePaymentText(
-    getCompanyDisplayName(settings),
+    settings.company.name.trim() || getCompanyDisplayName(settings),
   ).slice(0, 70);
 
   const iban = settings.company.iban
@@ -1928,7 +1963,12 @@ function buildInvoicePaymentQrPayload(
     .replace(/\s+/g, "")
     .toUpperCase();
 
-  const amount = definition.total.toFixed(2);
+  const due = typeof definition.amountDue === "number" ? definition.amountDue : definition.total;
+  // Niets meer te betalen (of een negatief bedrag): geen betaal-QR.
+  if (!(due > 0)) {
+    return "";
+  }
+  const amount = due.toFixed(2);
 
   // EPC069-12 SEPA Credit Transfer QR.
   return [
@@ -2163,6 +2203,8 @@ function drawHeader(
         { align: "center" },
       );
     } else {
+      // Geen IBAN of niets meer te betalen: geen QR-code, alleen een
+      // betaalinstructie voor de klant.
       pdf.setFont("helvetica", "bold");
       pdf.setFontSize(7);
       pdf.text(
@@ -2176,7 +2218,7 @@ function drawHeader(
       pdf.setFontSize(6.5);
       const paymentLines =
         pdf.splitTextToSize(
-          "Vul een IBAN in bij Bedrijfsinstellingen om de betaal-QR te tonen.",
+          `Vermeld bij betaling factuurnummer ${definition.number}.`,
           45,
         );
 

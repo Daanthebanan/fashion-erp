@@ -9,9 +9,9 @@ const rec = (value: unknown): Row =>
 const num = (value: unknown) => (Number.isFinite(Number(value)) ? Number(value) : 0);
 
 /**
- * Leveringen (pakbonnen) die nog in Exact gefactureerd moeten worden.
- * Ophea factureert per verzending; per levering staat in het orderprofiel
- * (invoicedDeliveries) wanneer die in Exact is gefactureerd.
+ * Leveringen (pakbonnen) waarvoor nog geen factuur in Stitch is gemaakt.
+ * Ophea factureert per verzending vanuit Stitch en boekt de factuur daarna
+ * handmatig in Exact.
  */
 export async function GET() {
   try {
@@ -28,11 +28,22 @@ export async function GET() {
 
     if (error) throw new AccessError(error.message, 500);
 
+    const { data: invoiceRows, error: invoiceError } = await access.supabase
+      .from("invoices")
+      .select("profile")
+      .eq("organization_id", access.organizationId);
+    if (invoiceError) throw new AccessError(invoiceError.message, 500);
+    const invoicedDeliveryIds = new Set(
+      ((invoiceRows ?? []) as Row[])
+        .map((invoice) => String(rec(invoice.profile).deliveryId ?? ""))
+        .filter(Boolean),
+    );
+
     const deliveries = ((data ?? []) as Row[])
       .map((delivery) => {
         const order = rec(delivery.sales_orders);
         const profile = rec(order.profile);
-        const invoiced = rec(profile.invoicedDeliveries)[String(delivery.id)];
+        const invoiced = invoicedDeliveryIds.has(String(delivery.id));
         const lines = (Array.isArray(delivery.sales_delivery_lines) ? delivery.sales_delivery_lines : []).map(
           (raw) => {
             const line = rec(raw);
@@ -67,9 +78,12 @@ export async function GET() {
           invoiceEmail: String(profile.invoiceEmail || profile.email || ""),
           paymentDays: num(profile.paymentDays) || 30,
           orderDiscountPercentage: num(profile.discountPercentage),
-          invoicedAt: invoiced ? String(invoiced) : null,
+          invoicedAt: invoiced ? "invoice" : null,
           quantity: lines.reduce((sum, line) => sum + line.quantity, 0),
-          subtotal: lines.reduce((sum, line) => sum + line.total, 0),
+          // Zelfde bedrag als op de factuur: na de orderkorting, excl. btw.
+          subtotal:
+            lines.reduce((sum, line) => sum + line.total, 0) *
+            (1 - num(profile.discountPercentage) / 100),
           lines,
         };
       })

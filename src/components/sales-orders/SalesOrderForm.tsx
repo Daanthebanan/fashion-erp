@@ -1,5 +1,7 @@
 "use client";
 
+import { isActiveVariant } from "@/lib/variant-activity";
+
 import { useAccess } from "@/lib/access-client";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -189,7 +191,18 @@ export function SalesOrderForm({
           const primaryImageUrl =
             mediaByProduct[product.id]?.imageUrl ?? "";
 
-          return product.variants.map((variant) => {
+          // Uitgezette kleuren/maten niet tonen, behalve als ze al op deze order staan.
+          const existingVariantIds = new Set(
+            (existingOrder?.lines ?? []).map((line) => line.variantId),
+          );
+
+          return product.variants
+            .filter(
+              (variant) =>
+                isActiveVariant(product, variant) ||
+                existingVariantIds.has(variant.id),
+            )
+            .map((variant) => {
             const colorCode =
               variant.colorCode?.trim() ||
               colorMap.get(variant.color.toLowerCase()) ||

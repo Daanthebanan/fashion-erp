@@ -164,7 +164,16 @@ export async function PATCH(
     }
 
     if (typeof input.sentAt === "string") {
+      // Profiel aanvullen, niet vervangen: daar staan ook klantgegevens,
+      // pakbon en de Exact-markering.
+      const { data: current } = await supabase
+        .from("invoices")
+        .select("profile")
+        .eq("organization_id", organizationId)
+        .eq("id", id)
+        .maybeSingle();
       update.profile = {
+        ...((current?.profile ?? {}) as Row),
         sentAt: input.sentAt,
       };
     }
@@ -202,7 +211,11 @@ export async function PATCH(
       throw new ApiError(readError.message);
     }
 
-    return NextResponse.json(data);
+    if (!data) {
+      throw new ApiError("Factuur niet gevonden.", 404);
+    }
+
+    return NextResponse.json(invoiceFromRow(data as Row));
   } catch (error) {
     return response(error);
   }

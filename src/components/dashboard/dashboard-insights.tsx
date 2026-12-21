@@ -560,13 +560,13 @@ export function TodoCard({
           })),
       },
       {
-        label: "Factureren in Exact",
+        label: "Factuur maken",
         tone: "warning",
         moreHref: "#te-factureren",
         records: deliveriesToInvoice.map((delivery) => ({
           key: delivery.id,
           label: `${delivery.deliveryNumber} · ${delivery.customerName}`,
-          detail: `Verstuurd ${shortDate(delivery.deliveryDate)} · ${delivery.orderNumber}; factureer in Exact`,
+          detail: `Verstuurd ${shortDate(delivery.deliveryDate)} · ${delivery.orderNumber}; nog geen factuur`,
           href: "#te-factureren",
         })),
       },
@@ -906,7 +906,7 @@ export function StockMetric({ short, high }: { short: number; high: number }) {
   );
 }
 
-/* ---------------- Klaar om te factureren (Exact) ---------------- */
+/* ---------------- Klaar om te factureren ---------------- */
 
 type InvoiceCustomer = {
   id: string;
@@ -936,13 +936,14 @@ function vatRegime(customer?: InvoiceCustomer) {
 export function ReadyToInvoiceCard({
   deliveries,
   customers,
-  onMarkInvoiced,
+  onCreateInvoice,
 }: {
   deliveries: DeliveryToInvoice[];
   customers: InvoiceCustomer[];
-  onMarkInvoiced: (deliveryId: string) => Promise<void>;
+  onCreateInvoice: (deliveryId: string) => Promise<void>;
 }) {
   const [busyId, setBusyId] = useState("");
+  const [createError, setCreateError] = useState("");
   const customerById = useMemo(() => new Map(customers.map((customer) => [customer.id, customer])), [customers]);
 
   const rows = useMemo(
@@ -999,7 +1000,7 @@ export function ReadyToInvoiceCard({
         <div>
           <h2 className="content-card-title">Klaar om te factureren</h2>
           <p className="content-card-description">
-            Per verzending (pakbon): maak de factuur in Exact en vink hier af.
+            Per verzending (pakbon) een factuur maken en versturen. Boek hem daarna in Exact.
           </p>
         </div>
         {rows.length > 0 && (
@@ -1009,8 +1010,10 @@ export function ReadyToInvoiceCard({
         )}
       </header>
 
+      {createError && <div className={styles.createError}>{createError}</div>}
+
       {rows.length === 0 ? (
-        <div className={styles.done}>✓ Niets te factureren: alle verzendingen zijn gefactureerd.</div>
+        <div className={styles.done}>✓ Niets te factureren: voor elke verzending is een factuur gemaakt.</div>
       ) : (
         <div className="table-wrapper">
           <table className={`data-table ${styles.slowTable}`}>
@@ -1058,14 +1061,19 @@ export function ReadyToInvoiceCard({
                       disabled={busyId === delivery.id}
                       onClick={async () => {
                         setBusyId(delivery.id);
+                        setCreateError("");
                         try {
-                          await onMarkInvoiced(delivery.id);
+                          await onCreateInvoice(delivery.id);
+                        } catch (error) {
+                          setCreateError(
+                            error instanceof Error ? error.message : "Factuur maken mislukt.",
+                          );
                         } finally {
                           setBusyId("");
                         }
                       }}
                     >
-                      Gefactureerd ✓
+                      Factuur maken
                     </button>
                   </td>
                 </tr>

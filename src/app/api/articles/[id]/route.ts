@@ -492,25 +492,33 @@ export async function PUT(
         variant,
       );
 
+      const unhandled = existingVariants.filter(
+        (existing) =>
+          !handledVariantIds.has(normalizeText(existing.id)),
+      );
+
+      // Zoek de bestaande variant op id, dan op SKU+kleur+maat, en anders op
+      // kleur+maat. Dat laatste is nodig als de SKU verandert (nieuw
+      // artikelnummer of hernoemde kleur): anders ontstaat een dubbele
+      // variant naast de oude, waar al orders op staan.
       const existingVariant =
-        existingVariants.find(
-          (existing) => {
-            const databaseId = normalizeText(
-              existing.id,
-            );
-
-            const legacyId = normalizeText(
-              existing.legacy_id,
-            );
-
-            return (
-              (incomingId &&
-                (databaseId === incomingId ||
-                  legacyId === incomingId)) ||
-              getVariantKey(existing) ===
-                incomingKey
-            );
-          },
+        unhandled.find((existing) => {
+          const databaseId = normalizeText(existing.id);
+          const legacyId = normalizeText(existing.legacy_id);
+          return Boolean(
+            incomingId &&
+              (databaseId === incomingId || legacyId === incomingId),
+          );
+        }) ??
+        unhandled.find(
+          (existing) => getVariantKey(existing) === incomingKey,
+        ) ??
+        unhandled.find(
+          (existing) =>
+            normalizeText(existing.color).toLowerCase() ===
+              normalizeText(variant.color).toLowerCase() &&
+            normalizeText(existing.size).toLowerCase() ===
+              normalizeText(variant.size).toLowerCase(),
         );
 
       const variantRow = {

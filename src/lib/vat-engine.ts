@@ -1,5 +1,4 @@
-"use client";
-
+// Pure btw-regels zonder browserafhankelijkheden: bruikbaar in de browser en op de server.
 export type VatTransactionType =
   | "Inkoop"
   | "Verkoop"

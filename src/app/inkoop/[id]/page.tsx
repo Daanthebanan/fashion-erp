@@ -705,6 +705,16 @@ export default function PurchaseOrderDetailPage() {
         }`}
         action={
           <div className={styles.headerActions}>
+            {order.status !== "Ontvangen" &&
+              order.status !== "Geannuleerd" && (
+                <Link
+                  href={`/inkoop/${order.id}/bewerken`}
+                  className="button button-secondary"
+                >
+                  Inkooporder bewerken
+                </Link>
+              )}
+
             <DocumentActionButtons
               referenceId={order.id}
               documentType="PURCHASE_ORDER"

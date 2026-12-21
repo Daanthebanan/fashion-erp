@@ -1203,7 +1203,20 @@ STITCH ERP Fashion Management`,
     };
   }
 
-  const invoice = getInvoiceById(referenceId);
+  // Facturen staan in de database; de lokale opslag is alleen een terugval.
+  let invoice = getInvoiceById(referenceId);
+  try {
+    const response = await fetch(
+      `/api/invoices/${encodeURIComponent(referenceId)}`,
+      { cache: "no-store" },
+    );
+    if (response.ok) {
+      const data = await response.json();
+      if (data?.id) invoice = data;
+    }
+  } catch {
+    // val terug op de lokale opslag
+  }
 
   if (!invoice) {
     throw new Error("Factuur niet gevonden.");

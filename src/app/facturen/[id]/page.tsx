@@ -18,6 +18,7 @@ import {
   getInvoiceOutstandingAmount,
   getInvoicePaidAmount,
   makeInvoiceFinal,
+  setInvoiceBookedInExact,
   markInvoiceSent,
   registerInvoicePayment,
   type Invoice,
@@ -261,7 +262,8 @@ export default function InvoiceDetailPage() {
               }}
             />
 
-            {invoice.status !== "Verzonden" &&
+            {invoice.status !== "Definitief" &&
+ invoice.status !== "Verzonden" &&
  invoice.status !== "Betaald" &&
  invoice.status !== "Deels betaald" &&
  invoice.status !== "Gecrediteerd" && (
@@ -289,6 +291,22 @@ export default function InvoiceDetailPage() {
                 }
               >
                 Markeren als verzonden
+              </button>
+            )}
+
+            {invoice.status !== "Concept" && (
+              <button
+                className={`button ${invoice.bookedInExactAt ? "button-secondary" : "button-primary"}`}
+                type="button"
+                onClick={() =>
+                  execute(async () => {
+                    await setInvoiceBookedInExact(invoice.id, !invoice.bookedInExactAt);
+                    const fresh = await getInvoiceById(invoice.id);
+                    return fresh ?? invoice;
+                  })
+                }
+              >
+                {invoice.bookedInExactAt ? "Geboekt in Exact ✓" : "Geboekt in Exact"}
               </button>
             )}
 

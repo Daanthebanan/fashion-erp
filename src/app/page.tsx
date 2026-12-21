@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   useEffect,
   useMemo,
@@ -24,7 +25,7 @@ import {
   getSalesOrders,
   loadSalesOrders,
   loadDeliveriesToInvoice,
-  setDeliveryInvoiced,
+  createInvoiceForDelivery,
   type DeliveryToInvoice,
   getSalesOrderTotals,
   type SalesOrder,
@@ -150,6 +151,7 @@ function isBookedInvoice(invoice: Invoice) {
 }
 
 export default function DashboardPage() {
+  const router = useRouter();
   const [salesOrders, setSalesOrders] = useState<
     SalesOrder[]
   >([]);
@@ -177,7 +179,7 @@ export default function DashboardPage() {
   );
 
   useEffect(() => {
-    // Verzendingen die nog in Exact gefactureerd moeten worden.
+    // Verzendingen (pakbonnen) waarvoor nog geen factuur is gemaakt.
     loadDeliveriesToInvoice()
       .then(setDeliveriesToInvoice)
       .catch(() => setDeliveriesToInvoice([]));
@@ -393,7 +395,7 @@ export default function DashboardPage() {
     .filter((order) => order.orderDate?.slice(0, 7) === monthKey)
     .reduce((total, order) => total + getSalesOrderTotals(order).subtotal, 0);
 
-  // Ophea factureert in Exact: geleverde orders die daar nog gefactureerd moeten worden.
+  // Ophea factureert per verzending vanuit Stitch en boekt daarna handmatig in Exact.
   const toInvoice = deliveriesToInvoice;
   const toInvoiceValue = toInvoice.reduce(
     (total, delivery) => total + delivery.subtotal,
@@ -414,7 +416,7 @@ export default function DashboardPage() {
       label: "Te factureren",
       value: money(toInvoiceValue),
       change: `${toInvoice.length} ${toInvoice.length === 1 ? "verzending" : "verzendingen"}`,
-      detail: "nog factureren in Exact",
+      detail: "verstuurd, nog geen factuur",
       href: "#te-factureren",
       tone: toInvoice.length > 0 ? "warning" : "neutral",
       icon: "wallet" as AppIconName,
@@ -611,16 +613,14 @@ export default function DashboardPage() {
 
       </section>
 
-      {/* Klaar om te factureren in Exact. */}
+      {/* Klaar om te factureren: per verzending een factuur maken. */}
       <section className={insightStyles.rowFull}>
         <ReadyToInvoiceCard
           deliveries={deliveriesToInvoice}
           customers={getCachedCustomers()}
-          onMarkInvoiced={async (deliveryId) => {
-            await setDeliveryInvoiced(deliveryId, true);
-            setDeliveriesToInvoice((current) =>
-              current.filter((delivery) => delivery.id !== deliveryId),
-            );
+          onCreateInvoice={async (deliveryId) => {
+            const invoice = await createInvoiceForDelivery(deliveryId);
+            router.push(`/facturen/${invoice.id}`);
           }}
         />
       </section>
