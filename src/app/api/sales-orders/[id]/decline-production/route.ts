@@ -94,13 +94,17 @@ export async function POST(
 
     if (linesError) throw new ApiError(linesError.message);
 
-    const matching = (lines ?? []).filter((line) => {
+    const sameColor = (lines ?? []).filter((line) => {
       const profile = rec(line.profile);
       return (
         String(profile.productId ?? "") === productId &&
         String(profile.color ?? "") === color
       );
     });
+    // Alleen de regels met een productiemelding op 0 zetten: bij "niet
+    // produceren" voor één maat blijven de andere maten staan.
+    const flagged = sameColor.filter((line) => String(rec(line.profile).productionNote ?? ""));
+    const matching = flagged.length > 0 ? flagged : sameColor;
 
     if (matching.length === 0) {
       throw new ApiError(

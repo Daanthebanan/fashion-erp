@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentOrganization } from "@/lib/auth/current-context";
 import { syncSalesOrderProductionNotes } from "@/lib/purchase-demand/sync-sales-order-production-notes";
+import { encodeDecisionColor } from "@/lib/purchase-demand/decision-key";
 
 type Decision = "PRODUCE" | "DO_NOT_PRODUCE";
 
@@ -73,8 +74,11 @@ export async function PUT(request: Request) {
     const body = (await request.json()) as {
       productId?: string;
       color?: string;
+      size?: string;
       decision?: Decision;
     };
+    // Een beslissing voor één maat wordt bewaard als "Kleur||Maat".
+    const storedColor = encodeDecisionColor(body.color ?? "", body.size || undefined);
 
     if (!body.productId) {
       return NextResponse.json(
@@ -113,7 +117,7 @@ export async function PUT(request: Request) {
         {
           organization_id: organization.id,
           product_id: body.productId,
-          color: body.color ?? "",
+          color: storedColor,
           decision: body.decision,
           updated_by: user.id,
           updated_at: new Date().toISOString(),

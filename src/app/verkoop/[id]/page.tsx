@@ -795,6 +795,10 @@ export default function SalesOrderDetailPage() {
 
                 if (existing) {
                   existing.lines.push(line);
+                  // Melding kan op één maat staan: toon de eerste die er is.
+                  if (!existing.productionNote && line.productionNote) {
+                    existing.productionNote = line.productionNote;
+                  }
                 } else {
                   map.set(key, {
                     productId: line.productId,

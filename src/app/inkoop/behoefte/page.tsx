@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { encodeDecisionColor } from "@/lib/purchase-demand/decision-key";
 import { useRouter } from "next/navigation";
 import { fetchProducts, type Product } from "@/lib/articles";
 import { fetchSuppliers, type Supplier } from "@/lib/suppliers";
@@ -99,6 +100,9 @@ export default function PurchaseDemandPage() {
   const [savingDecision, setSavingDecision] = useState<string | null>(null);
   const [expandedImpacts, setExpandedImpacts] =
     useState<Record<string, boolean>>({});
+  // Per rij: van welke maat de orders getoond worden.
+  const [ordersForSize, setOrdersForSize] =
+    useState<Record<string, string | null>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   // Voorkomt dat een dubbele klik twee identieke inkooporders aanmaakt.
@@ -174,8 +178,9 @@ export default function PurchaseDemandPage() {
     productId: string,
     color: string,
     decision: ProductionDecision,
+    size?: string,
   ) {
-    const decisionKey = `${productId}__${color}`;
+    const decisionKey = `${productId}__${encodeDecisionColor(color, size)}`;
     setSavingDecision(decisionKey);
     setError("");
 
@@ -190,6 +195,7 @@ export default function PurchaseDemandPage() {
           body: JSON.stringify({
             productId,
             color,
+            size: size || undefined,
             decision,
           }),
         },
@@ -216,7 +222,10 @@ export default function PurchaseDemandPage() {
         if (product) {
           const variantIds = new Set(
             product.variants
-              .filter((variant) => variant.color === color)
+              .filter(
+                (variant) =>
+                  variant.color === color && (!size || variant.size === size),
+              )
               .map((variant) => variant.id),
           );
 
@@ -245,6 +254,7 @@ export default function PurchaseDemandPage() {
   function affectedOrders(
     productId: string,
     color: string,
+    sizes?: string[],
   ) {
     const product = products.find(
       (item) => item.id === productId,
@@ -254,7 +264,11 @@ export default function PurchaseDemandPage() {
 
     const variantIds = new Set(
       product.variants
-        .filter((variant) => variant.color === color)
+        .filter(
+          (variant) =>
+            variant.color === color &&
+            (!sizes || sizes.includes(variant.size)),
+        )
         .map((variant) => variant.id),
     );
 
@@ -468,10 +482,22 @@ export default function PurchaseDemandPage() {
     [products],
   );
 
+  function sizeExcluded(row: DemandRow, size: string) {
+    return (
+      decisionByProductColor[
+        `${row.productId}__${encodeDecisionColor(row.color, size)}`
+      ] === "DO_NOT_PRODUCE"
+    );
+  }
+
   function rowMetrics(row: DemandRow) {
     const excluded =
       decisionByProductColor[`${row.productId}__${row.color}`] ===
       "DO_NOT_PRODUCE";
+    const excludedSizes = row.variants
+      .filter((v) => sizeExcluded(row, v.size))
+      .map((v) => v.size);
+    const active = (v: DemandVariant) => !excludedSizes.includes(v.size);
     const sold = row.variants.reduce((total, v) => total + v.quantity, 0);
     const ordered = row.variants.reduce(
       (total, v) => total + v.alreadyOrdered,
@@ -479,13 +505,13 @@ export default function PurchaseDemandPage() {
     );
     const extra = excluded
       ? 0
-      : row.variants.reduce(
+      : row.variants.filter(active).reduce(
           (total, v) => total + (extraByVariant[v.variantId] ?? 0),
           0,
         );
     const toOrder = excluded
       ? 0
-      : row.variants.reduce(
+      : row.variants.filter(active).reduce(
           (total, v) =>
             total + netVariantQuantity(v, extraByVariant[v.variantId] ?? 0),
           0,
@@ -493,6 +519,7 @@ export default function PurchaseDemandPage() {
 
     return {
       excluded,
+      excludedSizes,
       sold,
       ordered,
       extra,
@@ -532,6 +559,7 @@ export default function PurchaseDemandPage() {
       if (excluded) return [];
 
       return row.variants
+        .filter((variant) => !sizeExcluded(row, variant.size))
         .map((variant) => ({
           variantId: variant.variantId,
           orderedQuantity: netVariantQuantity(
@@ -883,6 +911,12 @@ export default function PurchaseDemandPage() {
                                 const rowExpanded = expandedRows[rowKey] ?? false;
                                 const impactedOrders = metrics.excluded
                                   ? affectedOrders(row.productId, row.color)
+                                  : metrics.excludedSizes.length > 0
+                                    ? affectedOrders(row.productId, row.color, metrics.excludedSizes)
+                                    : [];
+                                const selectedSize = ordersForSize[rowKey] ?? null;
+                                const sizeOrders = selectedSize
+                                  ? affectedOrders(row.productId, row.color, [selectedSize])
                                   : [];
                                 const impactsExpanded = expandedImpacts[rowKey] ?? false;
 
@@ -907,7 +941,11 @@ export default function PurchaseDemandPage() {
                                       <td style={td}>{row.color}</td>
                                       <td style={td}>{row.collection || "—"}</td>
                                       <td style={{ ...td, fontWeight: 700, color: metrics.excluded ? "#b91c1c" : "#166534" }}>
-                                        {metrics.excluded ? "Niet produceren" : "Produceren"}
+                                        {metrics.excluded
+                                          ? "Niet produceren"
+                                          : metrics.excludedSizes.length > 0
+                                            ? `Produceren, behalve ${metrics.excludedSizes.join(", ")}`
+                                            : "Produceren"}
                                       </td>
                                       <td style={tdRight}>{metrics.sold}</td>
                                       <td style={tdRight}>{metrics.ordered}</td>
@@ -933,9 +971,50 @@ export default function PurchaseDemandPage() {
                                                 </tr>
                                               </thead>
                                               <tbody>
+                                                <tr>
+                                                  <td style={td}>Verkocht</td>
+                                                  {sizes.map((size) => {
+                                                    const variant = row.variants.find((item) => item.size === size);
+                                                    if (!variant) return <td key={size} style={tdCenter}>-</td>;
+                                                    const isSelected = selectedSize === size;
+                                                    return (
+                                                      <td key={size} style={tdCenter}>
+                                                        {variant.quantity > 0 ? (
+                                                          <button
+                                                            type="button"
+                                                            title={`Toon de orders met maat ${size}`}
+                                                            onClick={() =>
+                                                              setOrdersForSize((current) => ({
+                                                                ...current,
+                                                                [rowKey]: isSelected ? null : size,
+                                                              }))
+                                                            }
+                                                            style={{
+                                                              border: 0,
+                                                              background: isSelected ? "#dbeafe" : "transparent",
+                                                              borderRadius: 4,
+                                                              padding: "2px 6px",
+                                                              color: "#0875c1",
+                                                              fontWeight: 700,
+                                                              textDecoration: "underline",
+                                                              cursor: "pointer",
+                                                            }}
+                                                          >
+                                                            {variant.quantity}
+                                                          </button>
+                                                        ) : (
+                                                          0
+                                                        )}
+                                                      </td>
+                                                    );
+                                                  })}
+                                                  <td style={{ ...tdCenter, fontWeight: 700 }}>
+                                                    {row.variants.reduce((total, v) => total + v.quantity, 0)}
+                                                  </td>
+                                                </tr>
+
                                                 {(
                                                   [
-                                                    ["Verkocht", (v: DemandVariant) => v.quantity],
                                                     ["Al besteld", (v: DemandVariant) => v.alreadyOrdered],
                                                   ] as const
                                                 ).map(([label, value]) => (
@@ -968,8 +1047,12 @@ export default function PurchaseDemandPage() {
                                                           type="number"
                                                           min="0"
                                                           step="1"
-                                                          disabled={metrics.excluded}
-                                                          value={metrics.excluded ? 0 : extraByVariant[variant.variantId] ?? 0}
+                                                          disabled={metrics.excluded || metrics.excludedSizes.includes(size)}
+                                                          value={
+                                                            metrics.excluded || metrics.excludedSizes.includes(size)
+                                                              ? 0
+                                                              : extraByVariant[variant.variantId] ?? 0
+                                                          }
                                                           onChange={(event) => {
                                                             const value = Math.max(
                                                               0,
@@ -994,7 +1077,7 @@ export default function PurchaseDemandPage() {
                                                     const variant = row.variants.find((item) => item.size === size);
                                                     return (
                                                       <td key={size} style={{ ...tdCenter, fontWeight: 700 }}>
-                                                        {variant && !metrics.excluded
+                                                        {variant && !metrics.excluded && !metrics.excludedSizes.includes(size)
                                                           ? netVariantQuantity(variant, extraByVariant[variant.variantId] ?? 0)
                                                           : variant
                                                             ? 0
@@ -1003,6 +1086,52 @@ export default function PurchaseDemandPage() {
                                                     );
                                                   })}
                                                   <td style={{ ...tdCenter, fontWeight: 700 }}>{metrics.toOrder}</td>
+                                                </tr>
+
+                                                <tr>
+                                                  <td style={td}>Produceren</td>
+                                                  {sizes.map((size) => {
+                                                    const variant = row.variants.find((item) => item.size === size);
+                                                    if (!variant) return <td key={size} style={tdCenter}>-</td>;
+                                                    const off = metrics.excluded || metrics.excludedSizes.includes(size);
+                                                    const sizeKey = `${row.productId}__${encodeDecisionColor(row.color, size)}`;
+                                                    return (
+                                                      <td key={size} style={tdCenter}>
+                                                        <button
+                                                          type="button"
+                                                          disabled={metrics.excluded || savingDecision === sizeKey}
+                                                          title={
+                                                            metrics.excluded
+                                                              ? "De hele kleur staat op niet produceren"
+                                                              : off
+                                                                ? `Maat ${size} toch produceren`
+                                                                : `Maat ${size} niet produceren`
+                                                          }
+                                                          onClick={() =>
+                                                            setProductionDecision(
+                                                              row.productId,
+                                                              row.color,
+                                                              off ? "PRODUCE" : "DO_NOT_PRODUCE",
+                                                              size,
+                                                            )
+                                                          }
+                                                          style={{
+                                                            minWidth: 34,
+                                                            padding: "3px 6px",
+                                                            borderRadius: 6,
+                                                            border: `1px solid ${off ? "#fecaca" : "#bbf7d0"}`,
+                                                            background: off ? "#fef2f2" : "#f0fdf4",
+                                                            color: off ? "#b91c1c" : "#15803d",
+                                                            fontWeight: 700,
+                                                            cursor: metrics.excluded ? "default" : "pointer",
+                                                          }}
+                                                        >
+                                                          {savingDecision === sizeKey ? "…" : off ? "Nee" : "Ja"}
+                                                        </button>
+                                                      </td>
+                                                    );
+                                                  })}
+                                                  <td style={tdCenter} />
                                                 </tr>
 
                                                 <tr>
@@ -1023,6 +1152,38 @@ export default function PurchaseDemandPage() {
                                             </table>
 
                                             <div style={{ minWidth: 220, maxWidth: 300 }}>
+                                              {selectedSize && (
+                                                <div style={{ marginBottom: 14 }}>
+                                                  <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>
+                                                    Orders met maat {selectedSize} ({sizeOrders.length})
+                                                  </div>
+                                                  <div style={{ display: "grid", gap: 6 }}>
+                                                    {sizeOrders.map((order) => (
+                                                      <Link
+                                                        key={order.id}
+                                                        href={`/verkoop/${order.id}`}
+                                                        style={{
+                                                          display: "block",
+                                                          border: "1px solid #dbe3ee",
+                                                          borderRadius: 6,
+                                                          padding: "6px 8px",
+                                                          fontSize: 12,
+                                                          background: "#fff",
+                                                          color: "inherit",
+                                                          textDecoration: "none",
+                                                        }}
+                                                      >
+                                                        <strong>{order.orderNumber}</strong> · {order.customerName}
+                                                        <div style={{ color: "#6b7280" }}>
+                                                          {order.affectedQuantity} stuk
+                                                          {order.affectedQuantity === 1 ? "" : "s"} · {order.status}
+                                                        </div>
+                                                      </Link>
+                                                    ))}
+                                                  </div>
+                                                </div>
+                                              )}
+
                                               <button
                                                 type="button"
                                                 disabled={savingDecision === rowKey}
