@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { AccessError, getAccess, requireAgency } from "@/lib/auth/access";
 import { getDefaultStockLocation } from "@/lib/stock-location";
 import {
   releaseBatch,
@@ -9,7 +9,16 @@ type Row = Record<string, unknown>;
 class ApiError extends Error { constructor(message: string, public status = 500) { super(message); } }
 const rec = (v: unknown): Row => v && typeof v === "object" ? v as Row : {};
 const num = (v: unknown) => Number.isFinite(Number(v)) ? Number(v) : 0;
-async function context() { const supabase = await createClient(); const { data:{user} } = await supabase.auth.getUser(); if(!user) throw new ApiError("Je sessie is verlopen. Log opnieuw in.",401); const {data,error}=await supabase.from("organization_members").select("organization_id").eq("user_id",user.id).eq("active",true); if(error) throw new ApiError(error.message); const ids=(data??[]).map((m:Row)=>String(m.organization_id??"")).filter(Boolean); if(!ids.length) throw new ApiError("Er is geen actieve organisatie gekoppeld.",403); return {supabase,organizationId:ids[0]}; }
+async function context() {
+  try {
+    const access = await getAccess();
+    requireAgency(access);
+    return access;
+  } catch (error) {
+    if (error instanceof AccessError) throw new ApiError(error.message, error.status);
+    throw error;
+  }
+}
 function line(row:Row){
   const p = rec(row.profile);
 
@@ -28,23 +37,38 @@ function line(row:Row){
     discountPercentage: num(row.discount_percentage),
   };
 }
-function order(row:Row){const p=rec(row.profile);return {...p,id:String(row.id??""),orderNumber:String(row.order_number??""),orderDate:String(row.order_date??""),requestedDeliveryDate:String(row.requested_delivery_date??""),status:String(row.status??"Concept"),notes:String(row.notes??""),lines:Array.isArray(row.sales_order_lines)?(row.sales_order_lines as Row[]).map(line):[],createdAt:String(row.created_at??""),updatedAt:String(row.updated_at??"")};}
+function order(row:Row){const p=rec(row.profile);return {...p,id:String(row.id??""),orderNumber:String(row.order_number??""),orderDate:String(row.order_date??""),requestedDeliveryDate:String(row.requested_delivery_date??""),status:String(row.status??"Concept"),notes:String(row.notes??""),lines:Array.isArray(row.sales_order_lines)?(row.sales_order_lines as Row[]).map(line):[],createdAt:String(row.created_at??""),updatedAt:String(row.updated_at??""),createdBy:String(row.created_by??""),agencyId:row.agency_id?String(row.agency_id):null,submittedAt:row.submitted_at?String(row.submitted_at):null};}
 function response(e:unknown){const x=e instanceof ApiError?e:new ApiError(e instanceof Error?e.message:"De verkooporderbewerking is mislukt.");return NextResponse.json({error:x.message},{status:x.status});}
-export async function GET(_:Request,{params}:{params:Promise<{id:string}>}){try{const {id}=await params;const {supabase,organizationId}=await context();const {data,error}=await supabase.from("sales_orders").select("*, sales_order_lines(*)").eq("organization_id",organizationId).eq("id",id).maybeSingle();if(error)throw new ApiError(error.message);if(!data)throw new ApiError("Verkooporder niet gevonden.",404);return NextResponse.json(order(data as Row));}catch(e){return response(e);}}
+export async function GET(_:Request,{params}:{params:Promise<{id:string}>}){try{const {id}=await params;const {supabase,organizationId,isAgent,agencyId}=await context();let query=supabase.from("sales_orders").select("*, sales_order_lines(*)").eq("organization_id",organizationId).eq("id",id);if(isAgent)query=query.eq("agency_id",agencyId);const {data,error}=await query.maybeSingle();if(error)throw new ApiError(error.message);if(!data)throw new ApiError("Verkooporder niet gevonden.",404);return NextResponse.json(order(data as Row));}catch(e){return response(e);}}
 export async function PUT(request:Request,{params}:{params:Promise<{id:string}>}){try{
   const {id}=await params;
   const input=await request.json() as Row;
   const lines=Array.isArray(input.lines)?input.lines as Row[]:[];
-  const {supabase,organizationId}=await context();
+  const {supabase,organizationId,isAgent,agencyId}=await context();
 
   const { data: existingOrder } = await supabase
     .from("sales_orders")
-    .select("status, profile")
+    .select("*")
     .eq("organization_id", organizationId)
     .eq("id", id)
     .maybeSingle();
 
+  if (!existingOrder) throw new ApiError("Verkooporder niet gevonden.", 404);
+
   const previousStatus = String(existingOrder?.status ?? "");
+
+  // Een agent mag alleen het eigen concept wijzigen zolang het nog niet is
+  // klaargezet voor bevestiging, en kan de status niet veranderen.
+  if (isAgent) {
+    if (String(existingOrder.agency_id ?? "") !== String(agencyId ?? "")) {
+      throw new ApiError("Verkooporder niet gevonden.", 404);
+    }
+    if (previousStatus !== "Concept" || existingOrder.submitted_at) {
+      throw new ApiError("Deze order is klaargezet voor bevestiging en kan niet meer worden gewijzigd.", 400);
+    }
+    input.status = "Concept";
+  }
+
   const nextStatus = String(input.status ?? "Concept");
   const isConfirming = previousStatus === "Concept" && nextStatus === "Bevestigd";
   const isCancelling = previousStatus !== "Geannuleerd" && nextStatus === "Geannuleerd";
@@ -211,4 +235,4 @@ export async function PUT(request:Request,{params}:{params:Promise<{id:string}>}
   }
 
   const {data,error:readError}=await supabase.from("sales_orders").select("*, sales_order_lines(*)").eq("id",id).single();if(readError)throw new ApiError(readError.message);return NextResponse.json(order(data as Row));}catch(e){return response(e);}}
-export async function DELETE(_:Request,{params}:{params:Promise<{id:string}>}){try{const {id}=await params;const {supabase,organizationId}=await context();const {data}=await supabase.from("sales_orders").select("status").eq("organization_id",organizationId).eq("id",id).maybeSingle();if(!data)throw new ApiError("Verkooporder niet gevonden.",404);if(data.status!=="Concept")throw new ApiError("Alleen conceptorders kunnen worden verwijderd.",400);const {error}=await supabase.from("sales_orders").delete().eq("organization_id",organizationId).eq("id",id);if(error)throw new ApiError(error.message);return NextResponse.json({ok:true});}catch(e){return response(e);}}
+export async function DELETE(_:Request,{params}:{params:Promise<{id:string}>}){try{const {id}=await params;const {supabase,organizationId,isAgent}=await context();if(isAgent)throw new ApiError("Een agent kan geen orders verwijderen.",403);const {data}=await supabase.from("sales_orders").select("status").eq("organization_id",organizationId).eq("id",id).maybeSingle();if(!data)throw new ApiError("Verkooporder niet gevonden.",404);if(data.status!=="Concept")throw new ApiError("Alleen conceptorders kunnen worden verwijderd.",400);const {error}=await supabase.from("sales_orders").delete().eq("organization_id",organizationId).eq("id",id);if(error)throw new ApiError(error.message);return NextResponse.json({ok:true});}catch(e){return response(e);}}

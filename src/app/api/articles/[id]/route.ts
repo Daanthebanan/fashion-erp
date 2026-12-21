@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { getAccess } from "@/lib/auth/access";
+import { agentCatalogToProducts } from "@/lib/agent-catalog";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -370,6 +372,23 @@ export async function GET(
 ) {
   try {
     const { id } = await context.params;
+    const access = await getAccess();
+
+    // Een agent krijgt het artikel zonder inkoop- en kostprijzen.
+    if (access.isAgent) {
+      const { data, error } = await access.supabase.rpc("agent_catalog", {
+        p_organization_id: access.organizationId,
+      });
+      if (error) throw new Error(error.message);
+      const match = agentCatalogToProducts(data).find(
+        (item) => item.id === id || item.databaseId === id,
+      );
+      if (!match) {
+        return NextResponse.json({ error: "Artikel niet gevonden." }, { status: 404 });
+      }
+      return NextResponse.json(match);
+    }
+
     const { product } = await findProduct(id);
 
     return NextResponse.json(

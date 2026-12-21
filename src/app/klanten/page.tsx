@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useAccess } from "@/lib/access-client";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { createMasterId } from "@/lib/master-data";
@@ -154,6 +155,7 @@ function customerToForm(customer: Customer): CustomerGeneralForm {
   const crm = asRecord(customer.crm);
 
   return {
+    agencyId: customer.agencyId,
     companyName: customer.companyName,
     contactPerson: customer.contactPerson,
     email: customer.email,
@@ -308,6 +310,7 @@ function createCustomerNumber(customers: Customer[]) {
 }
 
 export default function CustomersPage() {
+  const access = useAccess();
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [form, setForm] =
     useState<CustomerGeneralForm>(emptyForm);
@@ -524,6 +527,7 @@ export default function CustomersPage() {
         companyName: form.companyName.trim(),
         contactPerson: form.contactPerson.trim(),
         email: form.email.trim(),
+        ...(form.agencyId !== undefined ? { agencyId: form.agencyId || null } : {}),
 
         invoiceEmail: (form.invoiceEmail || "").trim(),
         invoiceCc: (form.invoiceCc || "").trim(),
@@ -785,7 +789,7 @@ export default function CustomersPage() {
 
           <div className={styles.formActions}>
             <div className={styles.formDangerActions}>
-              {editingCustomer && (
+              {editingCustomer && !access?.isAgent && (
                 <>
                   <button type="button" className="button button-secondary" onClick={() => void toggleStatus(editingCustomer)}>
                     {editingCustomer.status === "Actief" ? "Archiveren" : "Activeren"}

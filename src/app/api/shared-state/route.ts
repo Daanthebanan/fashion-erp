@@ -4,6 +4,7 @@ import {
   requireUser,
 } from "@/lib/auth/current-context";
 import { createClient } from "@/lib/supabase/server";
+import { getAccess } from "@/lib/auth/access";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,32 @@ function isValidKey(value: unknown): value is string {
 }
 
 export async function GET() {
+  const access = await getAccess();
+
+  // Een agent krijgt alleen de stamgegevens (zonder leveranciers), via een
+  // databasefunctie; alle andere gedeelde bedrijfsdata blijft verborgen.
+  if (access.isAgent) {
+    const { data, error } = await access.supabase.rpc("agent_master_data", {
+      p_organization_id: access.organizationId,
+    });
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    return NextResponse.json({
+      items: data
+        ? [
+            {
+              key: "stitch-master-data-v1",
+              value: JSON.stringify(data),
+              updatedAt: new Date().toISOString(),
+            },
+          ]
+        : [],
+    });
+  }
+
   const organization = await getCurrentOrganization();
   const supabase = await createClient();
 

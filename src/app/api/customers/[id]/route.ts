@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { AccessError, getAccess } from "@/lib/auth/access";
 
 class ApiError extends Error {
   status: number;
@@ -11,39 +11,16 @@ class ApiError extends Error {
 }
 
 async function context() {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    throw new ApiError(
-      "Je sessie is verlopen. Log opnieuw in.",
-      401,
-    );
+  try {
+    const access = await getAccess();
+    if (access.isAgent) {
+      throw new ApiError("Een agent kan geen klanten verwijderen.", 403);
+    }
+    return { supabase: access.supabase, organizationId: access.organizationId };
+  } catch (error) {
+    if (error instanceof AccessError) throw new ApiError(error.message, error.status);
+    throw error;
   }
-
-  const { data: memberships, error } = await supabase
-    .from("organization_members")
-    .select("organization_id")
-    .eq("user_id", user.id)
-    .eq("active", true);
-
-  if (error) throw new ApiError(error.message);
-
-  const organizationId = String(
-    memberships?.[0]?.organization_id ?? "",
-  );
-
-  if (!organizationId) {
-    throw new ApiError(
-      "Geen actieve organisatie gevonden.",
-      403,
-    );
-  }
-
-  return { supabase, organizationId };
 }
 
 const isUuid = (value: string) =>

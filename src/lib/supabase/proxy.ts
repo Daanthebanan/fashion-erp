@@ -1,5 +1,10 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import {
+  AGENT_HOME,
+  agentMayCallApi,
+  agentMayOpenPage,
+} from "@/lib/auth/agent-routes";
 
 const publicPaths = ["/login", "/auth/callback", "/auth/confirm"];
 
@@ -56,6 +61,34 @@ export async function updateSession(request: NextRequest) {
     dashboardUrl.pathname = "/";
     dashboardUrl.search = "";
     return NextResponse.redirect(dashboardUrl);
+  }
+
+  // Agenten mogen alleen de verkoop- en beschikbaarheidsomgeving gebruiken.
+  if (user && !isPublicPath(pathname)) {
+    const { data: memberships } = await supabase
+      .from("organization_members")
+      .select("role")
+      .eq("user_id", user.id)
+      .eq("active", true);
+
+    const roles = (memberships ?? []).map((row) => String(row.role));
+    const isAgent = roles.length > 0 && roles.every((role) => role === "agent");
+
+    if (isAgent) {
+      if (pathname.startsWith("/api/")) {
+        if (!agentMayCallApi(pathname, request.method)) {
+          return NextResponse.json(
+            { error: "Deze gegevens zijn niet beschikbaar voor agenten." },
+            { status: 403 },
+          );
+        }
+      } else if (!agentMayOpenPage(pathname)) {
+        const homeUrl = request.nextUrl.clone();
+        homeUrl.pathname = AGENT_HOME;
+        homeUrl.search = "";
+        return NextResponse.redirect(homeUrl);
+      }
+    }
   }
 
   return response;

@@ -24,8 +24,13 @@ import {
   loadSalesOrderById,
   getSalesOrderTotals,
   markSalesOrderReady,
+  setSalesOrderSubmitted,
+  loadMembers,
+  describeCreator,
+  type OrganizationMember,
   type SalesOrder,
 } from "@/lib/sales";
+import { useAccess } from "@/lib/access-client";
 import styles from "./sales-order-detail.module.css";
 
 function formatCurrency(value: number) {
@@ -58,6 +63,13 @@ export default function SalesOrderDetailPage() {
     useState("");
   const [decliningKey, setDecliningKey] =
     useState<string | null>(null);
+  const [members, setMembers] = useState<OrganizationMember[]>([]);
+  const access = useAccess();
+  const isAgent = Boolean(access?.isAgent);
+
+  useEffect(() => {
+    void loadMembers().then(setMembers);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -274,7 +286,7 @@ export default function SalesOrderDetailPage() {
       </div>
 
       {notification && (
-        <div className={styles.error}>
+        <div className={styles.success}>
           {notification}
         </div>
       )}
@@ -294,6 +306,40 @@ export default function SalesOrderDetailPage() {
           order.city || "Geen plaats"
         }`}
         action={
+          isAgent ? (
+            <div className="button-group">
+              {order.submittedAt && (
+                <a
+                  className="button button-secondary"
+                  href={`mailto:${access?.organizationEmail ?? ""}?subject=${encodeURIComponent(`Wijziging order ${order.orderNumber}`)}&body=${encodeURIComponent(`Beste ${access?.organizationName || "Ophea"},\n\nGraag de volgende wijziging in order ${order.orderNumber} (${order.customerName}):\n\n\nMet vriendelijke groet,\n${access?.fullName || access?.email || ""}${access?.agencyName ? `\n${access.agencyName}` : ""}`)}`}
+                >
+                  Wijziging doorgeven
+                </a>
+              )}
+              {order.status === "Concept" && !order.submittedAt && (
+                <>
+                  <Link
+                    href={`/verkoop/${order.id}/bewerken`}
+                    className="button button-secondary"
+                  >
+                    Order bewerken
+                  </Link>
+                  <button
+                    className="button button-primary"
+                    type="button"
+                    onClick={() =>
+                      void execute(
+                        () => setSalesOrderSubmitted(order.id, true),
+                        "De order is opnieuw geplaatst en staat klaar voor bevestiging door Ophea.",
+                      )
+                    }
+                  >
+                    Order opnieuw plaatsen
+                  </button>
+                </>
+              )}
+            </div>
+          ) : (
           <div className="button-group">
             {(["Concept", "Bevestigd", "Gereserveerd"].includes(
               order.status,
@@ -415,12 +461,30 @@ export default function SalesOrderDetailPage() {
               </Link>
             )}
           </div>
+          )
         }
       />
 
       {error && (
         <div className={styles.error}>
           {error}
+        </div>
+      )}
+
+      {order.status === "Concept" && order.submittedAt && (
+        <div className={styles.changeNotice}>
+          <strong>{isAgent ? "Wacht op bevestiging" : "Te bevestigen"}</strong>
+          <span>
+            Geplaatst op{" "}
+            {new Intl.DateTimeFormat("nl-NL", {
+              dateStyle: "short",
+              timeStyle: "short",
+            }).format(new Date(order.submittedAt))}{" "}
+            door {describeCreator(order, members)}.
+            {isAgent
+              ? " Ophea bevestigt de order. Moet er iets veranderen? Gebruik ‘Wijziging doorgeven’; Ophea past de order aan."
+              : " Controleer de order, pas hem zo nodig aan en bevestig hem."}
+          </span>
         </div>
       )}
 
@@ -441,7 +505,7 @@ export default function SalesOrderDetailPage() {
           </div>
         )}
 
-      {order.status === "Bevestigd" &&
+      {order.status === "Bevestigd" && !isAgent &&
         availability.backorderQuantity >
           0 && (
           <section className="content-card">
@@ -531,9 +595,15 @@ export default function SalesOrderDetailPage() {
             </div>
 
             <StatusBadge
-              label={order.status}
+              label={
+                order.status === "Concept" && order.submittedAt
+                  ? "Te bevestigen"
+                  : order.status
+              }
               tone={
-                order.status ===
+                order.status === "Concept" && order.submittedAt
+                  ? "warning"
+                  : order.status ===
                   "Verzonden" ||
                 order.status === "Gereed"
                   ? "success"
@@ -551,6 +621,11 @@ export default function SalesOrderDetailPage() {
           </div>
 
           <dl className={styles.detailList}>
+            <div>
+              <dt>Aangemaakt door</dt>
+              <dd>{describeCreator(order, members)}</dd>
+            </div>
+
             <div>
               <dt>Klantnummer</dt>
               <dd>{order.customerNumber}</dd>
@@ -924,7 +999,7 @@ export default function SalesOrderDetailPage() {
         </section>
       )}
 
-      {(order.status === "Concept" ||
+      {!isAgent && (order.status === "Concept" ||
         order.status === "Bevestigd" ||
         order.status === "Gereserveerd" ||
         order.status === "Gereed") && (

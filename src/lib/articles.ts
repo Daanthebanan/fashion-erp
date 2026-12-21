@@ -1,3 +1,4 @@
+import { isAgentUser } from "@/lib/access-client";
 import { getPricingDefaults } from "@/lib/company-settings";
 import {
   calculatePricing,
@@ -776,6 +777,13 @@ export function getStoredProducts(): Product[] {
 }
 
 export function setProductCache(products: Product[]) {
+  // Een agent krijgt kant-en-klare artikelen zonder inkoopprijs. Opnieuw
+  // doorrekenen vanaf de inkoopprijs zou de verkoopprijs op 0 zetten.
+  if (isAgentUser()) {
+    productCache = products;
+    return;
+  }
+
   productCache = products.map((product) => {
     const normalized = normalizeLegacyProduct(
       product as unknown as Record<string, unknown>,

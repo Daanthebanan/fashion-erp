@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { AccessError, getAccess, requireAgency } from "@/lib/auth/access";
 
 type CustomerPayload = {
   customer: Record<string, unknown>;
@@ -9,6 +10,8 @@ type CustomerPayload = {
 type ApiContext = {
   organizationId: string;
   supabase: Awaited<ReturnType<typeof createClient>>;
+  isAgent: boolean;
+  agencyId: string | null;
 };
 
 class ApiError extends Error {
@@ -53,6 +56,10 @@ function rowToCustomer(row: Record<string, unknown>) {
     ...profile,
     id: String(row.legacy_id ?? row.id ?? ""),
     customerNumber: String(row.customer_number ?? ""),
+    // alleen als de kolom bestaat (na de agentmigratie)
+    ...("agency_id" in row
+      ? { agencyId: row.agency_id ? String(row.agency_id) : null }
+      : {}),
     companyName: String(row.company_name ?? ""),
     contactPerson: String(row.contact_person ?? ""),
     email: String(row.email ?? ""),
@@ -205,68 +212,29 @@ function customerToRow(
       crm:
         payload.crm ?? customer.crm ?? null,
     },
+    ...(customer.agencyId !== undefined
+      ? { agency_id: String(customer.agencyId ?? "") || null }
+      : {}),
     updated_at: new Date().toISOString(),
   };
 }
 
 async function getApiContext(): Promise<ApiContext> {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    throw new ApiError("Je sessie is verlopen. Log opnieuw in.", 401);
+  try {
+    const access = await getAccess();
+    requireAgency(access);
+    return {
+      organizationId: access.organizationId,
+      supabase: access.supabase,
+      isAgent: access.isAgent,
+      agencyId: access.agencyId,
+    };
+  } catch (error) {
+    if (error instanceof AccessError) {
+      throw new ApiError(error.message, error.status);
+    }
+    throw error;
   }
-
-  const { data: memberships, error: membershipError } =
-    await supabase
-      .from("organization_members")
-      .select("organization_id")
-      .eq("user_id", user.id)
-      .eq("active", true);
-
-  if (membershipError) {
-    throw new ApiError(membershipError.message, 500);
-  }
-
-  const organizationIds = (memberships ?? [])
-    .map((membership) =>
-      String(membership.organization_id ?? ""),
-    )
-    .filter(Boolean);
-
-  if (organizationIds.length === 0) {
-    throw new ApiError(
-      "Er is geen actieve organisatie aan dit account gekoppeld.",
-      403,
-    );
-  }
-
-  const { data: preferences, error: preferenceError } =
-    await supabase
-      .from("user_preferences")
-      .select("active_organization_id")
-      .eq("user_id", user.id)
-      .maybeSingle();
-
-  if (preferenceError) {
-    throw new ApiError(preferenceError.message, 500);
-  }
-
-  const preferredOrganizationId = String(
-    preferences?.active_organization_id ?? "",
-  );
-
-  const organizationId = organizationIds.includes(
-    preferredOrganizationId,
-  )
-    ? preferredOrganizationId
-    : organizationIds[0];
-
-  return { organizationId, supabase };
 }
 
 function errorResponse(error: unknown) {
@@ -290,13 +258,17 @@ function errorResponse(error: unknown) {
 
 export async function GET() {
   try {
-    const { organizationId, supabase } = await getApiContext();
+    const { organizationId, supabase, isAgent, agencyId } = await getApiContext();
 
-    const { data, error } = await supabase
+    let query = supabase
       .from("customers")
       .select("*")
-      .eq("organization_id", organizationId)
-      .order("company_name");
+      .eq("organization_id", organizationId);
+
+    // Een agent ziet alleen de klanten van het eigen agentschap.
+    if (isAgent) query = query.eq("agency_id", agencyId);
+
+    const { data, error } = await query.order("company_name");
 
     if (error) {
       throw new ApiError(error.message, 500);
@@ -316,6 +288,41 @@ export async function POST(request: Request) {
   try {
     const payload = (await request.json()) as CustomerPayload;
 
+    const { organizationId, supabase, isAgent, agencyId } = await getApiContext();
+
+    if (isAgent && payload.customer) {
+      // Een agent werkt alleen met klanten van het eigen agentschap. Een
+      // nieuwe klant krijgt het klantnummer van de server, zodat het nooit
+      // botst met een klant die de agent niet kan zien.
+      const legacyId = String(payload.customer.id ?? "");
+      const number = String(payload.customer.customerNumber ?? "");
+      const { data: visible } = await supabase
+        .from("customers")
+        .select("customer_number, legacy_id")
+        .eq("organization_id", organizationId)
+        .eq("agency_id", agencyId);
+      const existing = (visible ?? []).find(
+        (row) =>
+          (legacyId && String(row.legacy_id ?? "") === legacyId) ||
+          (number && String(row.customer_number ?? "") === number),
+      );
+
+      if (!existing) {
+        const { data: nextNumber, error: numberError } = await supabase.rpc(
+          "next_customer_number",
+          { p_organization_id: organizationId },
+        );
+        if (numberError || typeof nextNumber !== "string") {
+          throw new ApiError("Klantnummer kon niet worden bepaald.", 500);
+        }
+        payload.customer.customerNumber = nextNumber;
+      } else {
+        payload.customer.customerNumber = existing.customer_number;
+      }
+
+      payload.customer.agencyId = agencyId;
+    }
+
     if (
       !payload.customer?.companyName ||
       !payload.customer?.customerNumber
@@ -326,7 +333,6 @@ export async function POST(request: Request) {
       );
     }
 
-    const { organizationId, supabase } = await getApiContext();
     const row = customerToRow(organizationId, payload);
 
     const { data, error } = await supabase

@@ -1,3 +1,5 @@
+import { isAgentUser } from "@/lib/access-client";
+
 export type MasterDataEntity =
   | "brands"
   | "suppliers"
@@ -238,6 +240,19 @@ export async function hydrateMasterData(): Promise<void> {
     items?: Array<{ key?: string; value?: string }>;
   };
   const entry = payload.items?.find((item) => item.key === STORAGE_KEY);
+
+  // Een agent leest alleen; standaardwaarden aanvullen en terugschrijven
+  // gebeurt uitsluitend door de binnendienst.
+  if (isAgentUser()) {
+    try {
+      masterDataCache = normalizeMasterDataStore(
+        entry?.value ? JSON.parse(entry.value) : {},
+      );
+    } catch {
+      masterDataCache = createInitialStore();
+    }
+    return;
+  }
 
   if (entry?.value) {
     try {
@@ -519,6 +534,8 @@ export type CustomerStatus = "Actief" | "Inactief";
 export type Customer = {
   id: string;
   customerNumber: string;
+  // Agentschap dat deze klant bedient (alleen na de agentmigratie).
+  agencyId?: string | null;
   companyName: string;
   contactPerson: string;
   email: string;

@@ -7,10 +7,14 @@ import {
   useMemo,
   useState,
 } from "react";
+import { useAccess } from "@/lib/access-client";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
   loadSalesOrders,
+  loadMembers,
+  describeCreator,
+  type OrganizationMember,
   getSalesOrderTotals,
   type SalesOrder,
   type SalesOrderStatus,
@@ -68,17 +72,29 @@ export default function SalesPage() {
     SalesOrder[]
   >([]);
   const [search, setSearch] = useState("");
+  const [members, setMembers] = useState<OrganizationMember[]>([]);
+  const [onlyToConfirm, setOnlyToConfirm] = useState(false);
+  const access = useAccess();
+  const isAgent = Boolean(access?.isAgent);
 
   useEffect(() => {
     void loadSalesOrders().then(setOrders);
+    void loadMembers().then(setMembers);
   }, []);
+
+  // Concepten die een agent heeft klaargezet en nog bevestigd moeten worden.
+  const toConfirm = orders.filter(
+    (order) => order.status === "Concept" && order.submittedAt,
+  );
 
   const filteredOrders = useMemo(() => {
     const query = search.trim().toLowerCase();
 
     return orders.filter(
       (order) =>
-        !query ||
+        (!onlyToConfirm ||
+          (order.status === "Concept" && order.submittedAt)) &&
+        (!query ||
         order.orderNumber
           .toLowerCase()
           .includes(query) ||
@@ -87,9 +103,12 @@ export default function SalesPage() {
           .includes(query) ||
         order.customerNumber
           .toLowerCase()
-          .includes(query),
+          .includes(query) ||
+        describeCreator(order, members)
+          .toLowerCase()
+          .includes(query)),
     );
-  }, [orders, search]);
+  }, [orders, search, onlyToConfirm, members]);
 
   const openOrders = orders.filter(
     (order) =>
@@ -187,9 +206,22 @@ export default function SalesPage() {
               onChange={(event) =>
                 setSearch(event.target.value)
               }
-              placeholder="Zoek op ordernummer of klant..."
+              placeholder="Zoek op ordernummer, klant of aangemaakt door..."
             />
           </div>
+
+          {!isAgent && (
+            <label
+              style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}
+            >
+              <input
+                type="checkbox"
+                checked={onlyToConfirm}
+                onChange={(event) => setOnlyToConfirm(event.target.checked)}
+              />
+              Alleen te bevestigen ({toConfirm.length})
+            </label>
+          )}
         </div>
 
         <div className="table-wrapper">
@@ -200,6 +232,7 @@ export default function SalesPage() {
                 <th>Klant</th>
                 <th>Orderdatum</th>
                 <th>Gewenste levering</th>
+                <th>Aangemaakt door</th>
                 <th className="table-number">
                   Regels
                 </th>
@@ -257,6 +290,10 @@ export default function SalesPage() {
                       )}
                     </td>
 
+                    <td>
+                      {describeCreator(order, members)}
+                    </td>
+
                     <td className="table-number">
                       {order.lines.length}
                     </td>
@@ -273,8 +310,16 @@ export default function SalesPage() {
 
                     <td>
                       <StatusBadge
-                        label={order.status}
-                        tone={getTone(order.status)}
+                        label={
+                          order.status === "Concept" && order.submittedAt
+                            ? "Te bevestigen"
+                            : order.status
+                        }
+                        tone={
+                          order.status === "Concept" && order.submittedAt
+                            ? "warning"
+                            : getTone(order.status)
+                        }
                       />
                     </td>
                   </tr>

@@ -18,6 +18,7 @@ import {
   type StitchModuleSettings,
 } from "@/lib/module-settings";
 import styles from "./sidebar.module.css";
+import { useAccess } from "@/lib/access-client";
 import {
   AppIcon,
   type AppIconName,
@@ -36,6 +37,27 @@ type NavigationGroup = {
   icon: AppIconName;
   items: NavigationItem[];
 };
+
+// Menu voor agenten: alleen verkoop en beschikbaarheid.
+const agentGroups: NavigationGroup[] = [
+  {
+    id: "verkoop",
+    label: "Verkoop",
+    icon: "sales",
+    items: [
+      { label: "Orders", href: "/verkoop", icon: "document" },
+      { label: "Klanten", href: "/klanten", icon: "customers" },
+    ],
+  },
+  {
+    id: "voorraad",
+    label: "Voorraad",
+    icon: "inventory",
+    items: [
+      { label: "Beschikbaarheid", href: "/beschikbaarheid", icon: "products" },
+    ],
+  },
+];
 
 const groups: NavigationGroup[] = [
   {
@@ -220,6 +242,8 @@ const groups: NavigationGroup[] = [
 
 export function Sidebar() {
   const pathname = usePathname();
+  const access = useAccess();
+  const isAgent = Boolean(access?.isAgent);
   const [openGroups, setOpenGroups] =
     useState<string[]>([]);
   const [moduleSettings, setModuleSettings] =
@@ -275,7 +299,7 @@ export function Sidebar() {
 
   const visibleGroups = useMemo(
     () =>
-      groups.map((group) => ({
+      (isAgent ? agentGroups : groups).map((group) => ({
         ...group,
         items: group.items.filter(
           (item) =>
@@ -283,7 +307,7 @@ export function Sidebar() {
             moduleSettings[item.module],
         ),
       })),
-    [moduleSettings],
+    [moduleSettings, isAgent],
   );
 
   useEffect(() => {
@@ -351,6 +375,7 @@ export function Sidebar() {
         className={styles.navigation}
         aria-label="Hoofdnavigatie"
       >
+        {!isAgent && (
         <Link
           href="/"
           className={`${styles.groupButton} ${
@@ -368,6 +393,7 @@ export function Sidebar() {
           <span>Dashboard</span>
           <span />
         </Link>
+        )}
 
         {visibleGroups.map((group) => {
           const isOpen =
@@ -441,6 +467,22 @@ export function Sidebar() {
       </nav>
 
       <div className="sidebar-bottom">
+        {isAgent ? (
+          <div className="sidebar-company">
+            <div className="sidebar-company-avatar">
+              {(access?.agencyName || "AG").slice(0, 2).toUpperCase()}
+            </div>
+            <div className="sidebar-company-details">
+              <span className="sidebar-company-name">
+                {access?.fullName || access?.email}
+              </span>
+              <span className="sidebar-company-plan">
+                Agent · {access?.agencyName || "geen agentschap"}
+              </span>
+            </div>
+          </div>
+        ) : (
+        <>
         <Link
           href="/instellingen"
           className={`sidebar-link ${
@@ -508,6 +550,8 @@ export function Sidebar() {
             ›
           </span>
         </Link>
+        </>
+        )}
       </div>
     </aside>
   );

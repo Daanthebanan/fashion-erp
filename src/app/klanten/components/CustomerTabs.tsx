@@ -2,7 +2,8 @@
 
 import { commonCountries, isNetherlands, type CustomerType, type VatNumberStatus } from "@/lib/vat-engine";
 import { relationLanguages, type RelationLanguage } from "@/lib/language";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { useAccess } from "@/lib/access-client";
 import styles from "../customers.module.css";
 
 export type CustomerContact = {
@@ -59,12 +60,28 @@ export type CustomerGeneralForm = {
   orderCc?: string;
   deliveryEmail?: string;
   deliveryCc?: string;
+  agencyId?: string | null;
 };
 
 type Props = { form: CustomerGeneralForm; updateForm: (changes: Partial<CustomerGeneralForm>) => void };
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label><span>{label}</span>{children}</label>;
+}
+
+// Welk agentschap deze klant bedient. Alleen de binnendienst kiest dit; een
+// klant die een agent aanmaakt, hoort automatisch bij diens agentschap.
+function AgencyField({ form, updateForm }: Props) {
+  const access = useAccess();
+  const [agencies, setAgencies] = useState<{ id: string; name: string; active: boolean }[]>([]);
+  useEffect(() => {
+    if (access?.isAgent) return;
+    void fetch("/api/agencies", { cache: "no-store" }).then(async (response) => {
+      if (response.ok) setAgencies(await response.json());
+    });
+  }, [access?.isAgent]);
+  if (access?.isAgent || form.agencyId === undefined && agencies.length === 0) return null;
+  return <Field label="Agentschap"><select value={form.agencyId ?? ""} onChange={e => updateForm({ agencyId: e.target.value || null })}><option value="">Geen (eigen klant)</option>{agencies.filter(a => a.active || a.id === form.agencyId).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></Field>;
 }
 
 export function CustomerGeneralTab({ form, updateForm }: Props) {
@@ -77,6 +94,7 @@ export function CustomerGeneralTab({ form, updateForm }: Props) {
       <Field label="Algemene contactpersoon"><input value={form.contactPerson} onChange={e => updateForm({ contactPerson: e.target.value })} /></Field>
       <Field label="Algemeen e-mailadres"><input type="email" value={form.email} onChange={e => updateForm({ email: e.target.value })} /></Field>
       <Field label="Algemeen telefoonnummer"><input value={form.phone} onChange={e => updateForm({ phone: e.target.value })} /></Field>
+      <AgencyField form={form} updateForm={updateForm} />
     </div>
     <div className={styles.sectionTitle}><div><h3>Fiscale gegevens</h3><p>Registratie- en btw-gegevens van de klant.</p></div></div>
     <div className={styles.formGrid}>

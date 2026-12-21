@@ -11,6 +11,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   if (
     pathname === "/login" ||
+    pathname.startsWith("/login/") ||
     pathname.startsWith("/auth/")
   ) {
     return <>{children}</>;

@@ -6,6 +6,7 @@ export const organizationRoles = [
   "warehouse",
   "finance",
   "read_only",
+  "agent",
 ] as const;
 
 export type OrganizationRole =
@@ -19,4 +20,16 @@ export const roleLabels: Record<OrganizationRole, string> = {
   warehouse: "Magazijn",
   finance: "Finance",
   read_only: "Alleen lezen",
+  agent: "Agent / vertegenwoordiger",
+};
+
+export const roleDescriptions: Record<OrganizationRole, string> = {
+  owner: "Alles, inclusief gebruikers en instellingen.",
+  admin: "Alles, inclusief gebruikers en instellingen.",
+  sales: "Binnendienst verkoop: alle orders en klanten.",
+  purchasing: "Inkoop en leveranciers.",
+  warehouse: "Voorraad, ontvangsten en leveringen.",
+  finance: "Facturen en debiteuren.",
+  read_only: "Kan alles bekijken, niets wijzigen.",
+  agent: "Alleen eigen orders en klanten van het agentschap, en beschikbaarheid zonder prijzen. Orders gaan naar Ophea ter bevestiging.",
 };

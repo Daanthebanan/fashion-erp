@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { AccessError, getAccess, requireAgency } from "@/lib/auth/access";
 
 class ApiError extends Error { constructor(message: string, public status = 500) { super(message); } }
 type Row = Record<string, unknown>;
@@ -7,16 +8,14 @@ const rec = (v: unknown): Row => v && typeof v === "object" ? v as Row : {};
 const num = (v: unknown) => Number.isFinite(Number(v)) ? Number(v) : 0;
 
 async function context() {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new ApiError("Je sessie is verlopen. Log opnieuw in.", 401);
-  const { data: memberships, error } = await supabase.from("organization_members").select("organization_id").eq("user_id", user.id).eq("active", true);
-  if (error) throw new ApiError(error.message);
-  const ids = (memberships ?? []).map((m: Row) => String(m.organization_id ?? "")).filter(Boolean);
-  if (!ids.length) throw new ApiError("Er is geen actieve organisatie aan dit account gekoppeld.", 403);
-  const { data: pref } = await supabase.from("user_preferences").select("active_organization_id").eq("user_id", user.id).maybeSingle();
-  const preferred = String(pref?.active_organization_id ?? "");
-  return { supabase, user, organizationId: ids.includes(preferred) ? preferred : ids[0] };
+  try {
+    const access = await getAccess();
+    requireAgency(access);
+    return { ...access, user: { id: access.userId } };
+  } catch (error) {
+    if (error instanceof AccessError) throw new ApiError(error.message, error.status);
+    throw error;
+  }
 }
 
 function lineFromRow(row: Row) {
@@ -26,7 +25,7 @@ function lineFromRow(row: Row) {
 function orderFromRow(row: Row) {
   const p = rec(row.profile);
   const lines = Array.isArray(row.sales_order_lines) ? (row.sales_order_lines as Row[]).map(lineFromRow) : [];
-  return { ...p, id: String(row.id ?? ""), orderNumber: String(row.order_number ?? ""), customerId: String(p.customerId ?? row.customer_id ?? ""), orderDate: String(row.order_date ?? ""), requestedDeliveryDate: String(row.requested_delivery_date ?? ""), status: String(row.status ?? "Concept"), notes: String(row.notes ?? ""), lines, createdAt: String(row.created_at ?? ""), updatedAt: String(row.updated_at ?? "") };
+  return { ...p, id: String(row.id ?? ""), orderNumber: String(row.order_number ?? ""), customerId: String(p.customerId ?? row.customer_id ?? ""), orderDate: String(row.order_date ?? ""), requestedDeliveryDate: String(row.requested_delivery_date ?? ""), status: String(row.status ?? "Concept"), notes: String(row.notes ?? ""), lines, createdAt: String(row.created_at ?? ""), updatedAt: String(row.updated_at ?? ""), createdBy: String(row.created_by ?? ""), agencyId: row.agency_id ? String(row.agency_id) : null, submittedAt: row.submitted_at ? String(row.submitted_at) : null };
 }
 const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 async function resolveCustomerId(supabase: Awaited<ReturnType<typeof createClient>>, organizationId: string, suppliedId: string) {
@@ -77,12 +76,27 @@ async function resolveVariantId(
   return String(data.id);
 }
 
+// Ordernummer over alle orders heen; een agent ziet maar een deel van de
+// orders, dus het nummer komt uit een databasefunctie. Zolang die functie er
+// nog niet is, valt dit terug op de oude telling.
+async function nextOrderNumber(supabase: Awaited<ReturnType<typeof createClient>>, organizationId: string) {
+  const { data, error } = await supabase.rpc("next_sales_order_number", { p_organization_id: organizationId });
+  if (!error && typeof data === "string" && data) return data;
+  const year = new Date().getFullYear();
+  const { data: latest } = await supabase.from("sales_orders").select("order_number").eq("organization_id", organizationId).like("order_number", `V${year}-%`).order("order_number", { ascending: false }).limit(1).maybeSingle();
+  const sequence = Number(String(latest?.order_number ?? "").split("-")[1] ?? 0) + 1;
+  return `V${year}-${String(sequence).padStart(5, "0")}`;
+}
+
 function response(error: unknown) { const e = error instanceof ApiError ? error : new ApiError(error instanceof Error ? error.message : "De verkooporderbewerking is mislukt."); return NextResponse.json({ error: e.message }, { status: e.status }); }
 
 export async function GET() {
   try {
-    const { supabase, organizationId } = await context();
-    const { data, error } = await supabase.from("sales_orders").select("*, sales_order_lines(*)").eq("organization_id", organizationId).order("created_at", { ascending: false });
+    const { supabase, organizationId, isAgent, agencyId } = await context();
+    let query = supabase.from("sales_orders").select("*, sales_order_lines(*)").eq("organization_id", organizationId);
+    // Een agent ziet alleen de orders van het eigen agentschap.
+    if (isAgent) query = query.eq("agency_id", agencyId);
+    const { data, error } = await query.order("created_at", { ascending: false });
     if (error) throw new ApiError(error.message);
     return NextResponse.json((data ?? []).map((r: Row) => orderFromRow(r)));
   } catch (e) { return response(e); }
@@ -93,25 +107,24 @@ export async function POST(request: Request) {
     const input = await request.json() as Row;
     const lines = Array.isArray(input.lines) ? input.lines as Row[] : [];
     if (!String(input.customerId ?? "") || !lines.length) throw new ApiError("Selecteer een klant en minimaal één artikelregel.", 400);
-    const { supabase, organizationId, user } = await context();
+    const { supabase, organizationId, user, isAgent, agencyId } = await context();
     const customerId = await resolveCustomerId(supabase, organizationId, String(input.customerId));
-    const year = new Date().getFullYear();
-    const { data: latest } = await supabase.from("sales_orders").select("order_number").eq("organization_id", organizationId).like("order_number", `V${year}-%`).order("order_number", { ascending: false }).limit(1).maybeSingle();
-    const sequence = Number(String(latest?.order_number ?? "").split("-")[1] ?? 0) + 1;
-    const orderNumber = `V${year}-${String(sequence).padStart(5, "0")}`;
+    // Een agent maakt alleen concepten; de merkhouder bevestigt.
+    if (isAgent) input.status = "Concept";
+    // De order hoort bij het agentschap van de agent, of bij het agentschap
+    // van de klant als de binnendienst de order invoert.
+    let orderAgencyId: string | null = isAgent ? agencyId : null;
+    if (!isAgent) {
+      const { data: customerRow } = await supabase.from("customers").select("*").eq("id", customerId).maybeSingle();
+      orderAgencyId = customerRow?.agency_id ? String(customerRow.agency_id) : null;
+    }
+    const orderNumber = await nextOrderNumber(supabase, organizationId);
     const subtotalBeforeDiscount = lines.reduce((t, l) => t + num(l.quantity) * num(l.unitPrice), 0);
     const discount = lines.reduce((t, l) => t + num(l.quantity) * num(l.unitPrice) * num(l.discountPercentage) / 100, 0);
     const subtotal = subtotalBeforeDiscount - discount; const vat = subtotal * .21;
     const now = new Date().toISOString();
-    console.log("CREATE SALES ORDER EMAIL DATA", {
-      email: input.email,
-      orderEmail: input.orderEmail,
-      invoiceEmail: input.invoiceEmail,
-      deliveryEmail: input.deliveryEmail,
-    });
-
     const profile = { ...input, orderNumber, orderDate: now.slice(0,10), createdAt: now, updatedAt: now };
-    const { data: order, error } = await supabase.from("sales_orders").insert({ organization_id: organizationId, order_number: orderNumber, customer_id: customerId, order_date: now.slice(0,10), requested_delivery_date: String(input.requestedDeliveryDate ?? "") || null, status: String(input.status ?? "Concept") === "Concept" ? "Concept" : "Bevestigd", notes: String(input.notes ?? "") || null, subtotal, vat, total: subtotal + vat, created_by: user.id, profile }).select("*").single();
+    const { data: order, error } = await supabase.from("sales_orders").insert({ organization_id: organizationId, order_number: orderNumber, customer_id: customerId, order_date: now.slice(0,10), requested_delivery_date: String(input.requestedDeliveryDate ?? "") || null, status: String(input.status ?? "Concept") === "Concept" ? "Concept" : "Bevestigd", ...(orderAgencyId ? { agency_id: orderAgencyId } : {}), notes: String(input.notes ?? "") || null, subtotal, vat, total: subtotal + vat, created_by: user.id, profile }).select("*").single();
     if (error) throw new ApiError(error.message);
     const lineRows = [];
     for (const line of lines) {
@@ -126,6 +139,14 @@ export async function POST(request: Request) {
     }
     const { error: lineError } = await supabase.from("sales_order_lines").insert(lineRows);
     if (lineError) { await supabase.from("sales_orders").delete().eq("id", order.id); throw new ApiError(lineError.message); }
+    // Een agent plaatst direct een definitieve order: die staat meteen klaar
+    // voor bevestiging door de merkhouder en kan daarna niet meer worden
+    // gewijzigd. (Pas na de regels, omdat regels alleen bij een nog niet
+    // geplaatste order mogen worden toegevoegd.)
+    if (isAgent) {
+      const { error: submitError } = await supabase.from("sales_orders").update({ submitted_at: new Date().toISOString() }).eq("id", order.id);
+      if (submitError) throw new ApiError(submitError.message);
+    }
     const { data: complete, error: completeError } = await supabase.from("sales_orders").select("*, sales_order_lines(*)").eq("id", order.id).single();
     if (completeError) throw new ApiError(completeError.message);
     return NextResponse.json(orderFromRow(complete as Row), { status: 201 });

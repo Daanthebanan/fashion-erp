@@ -26,6 +26,7 @@ import { loadCompanySettings } from "@/lib/company-settings";
 import { purchasingSharedStateKeys } from "@/lib/purchasing";
 import { warehouseSharedStateKeys } from "@/lib/warehouse";
 import { hydrateSharedState } from "@/lib/shared-state-client";
+import { loadAccess } from "@/lib/access-client";
 import {
   hydrateCustomers,
   hydrateMasterData,
@@ -42,7 +43,17 @@ export function BusinessDataBootstrap({ children }: { children: ReactNode }) {
 
     async function initialize() {
       try {
-        const steps = [
+        const access = await loadAccess();
+
+        // Een agent laadt alleen artikelen (zonder prijzen), stamgegevens en
+        // de eigen klanten; de rest van de bedrijfsdata is niet voor agenten.
+        const agentSteps = [
+          ["artikelen", () => fetchProducts()],
+          ["stamgegevens", () => hydrateMasterData()],
+          ["klanten", () => hydrateCustomers()],
+        ] as const;
+
+        const internalSteps = [
           ["artikelen", () => fetchProducts()],
           ["stamgegevens", () => hydrateMasterData()],
           ["klanten", () => hydrateCustomers()],
@@ -75,6 +86,8 @@ export function BusinessDataBootstrap({ children }: { children: ReactNode }) {
               ]),
           ],
         ] as const;
+
+        const steps = access?.isAgent ? agentSteps : internalSteps;
 
         for (const [name, loader] of steps) {
           try {

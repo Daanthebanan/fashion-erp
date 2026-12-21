@@ -9,6 +9,7 @@ export type CurrentOrganization = {
   name: string;
   slug: string;
   logoUrl: string | null;
+  email: string | null;
   role: OrganizationRole;
 };
 
@@ -37,7 +38,8 @@ export async function getOrganizationsForUser() {
         id,
         name,
         slug,
-        logo_url
+        logo_url,
+        email
       )
     `)
     .eq("user_id", user.id)
@@ -52,6 +54,7 @@ export async function getOrganizationsForUser() {
     name: row.organization.name,
     slug: row.organization.slug,
     logoUrl: row.organization.logo_url,
+    email: row.organization.email ?? null,
     role: row.role as OrganizationRole,
   })) as CurrentOrganization[];
 }

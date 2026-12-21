@@ -1,5 +1,6 @@
 "use client";
 
+import { useAccess } from "@/lib/access-client";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -98,6 +99,8 @@ export function SalesOrderForm({
   // Een al bevestigde order wordt aangevuld met behoud van status;
   // terugzetten naar Concept zou reserveringen laten hangen.
   const [statusLocked, setStatusLocked] = useState(false);
+  const access = useAccess();
+  const isAgent = Boolean(access?.isAgent);
   const [notes, setNotes] = useState("");
   const [variants, setVariants] = useState<MatrixVariant[]>([]);
   const [quantities, setQuantities] = useState<
@@ -218,8 +221,15 @@ export function SalesOrderForm({
               variantId: variant.id,
               sku: variant.sku,
               size: variant.size,
+              // Bij een agent telt ook wat er nog uit lopende inkoop te
+              // verkopen is (open-to-buy), niet alleen de vrije voorraad.
               availableStock:
-                variant.physicalStock - variant.reservedStock,
+                typeof (variant as { openToBuy?: number }).openToBuy === "number"
+                  ? Math.max(
+                      (variant as { openToBuy?: number }).openToBuy ?? 0,
+                      variant.physicalStock - variant.reservedStock,
+                    )
+                  : variant.physicalStock - variant.reservedStock,
               unitPrice: variant.wholesalePrice,
               recommendedRetailPrice:
                 variant.recommendedRetailPrice ||
@@ -263,7 +273,6 @@ export function SalesOrderForm({
 
         setVariants(mergedVariants);
 
-        console.log("EDIT ORDER:", existingOrder);
 
         if (
           mode === "edit" &&
@@ -601,12 +610,12 @@ export function SalesOrderForm({
       <div className={styles.breadcrumb}>
         <Link href="/verkoop">Verkooporders</Link>
         <span>›</span>
-        <span>Nieuwe verkooporder</span>
+        <span>{mode === "edit" ? "Verkooporder bewerken" : "Nieuwe verkooporder"}</span>
       </div>
 
       <PageHeader
         eyebrow="Verkoop"
-        title="Nieuwe verkooporder"
+        title={mode === "edit" ? "Verkooporder bewerken" : "Nieuwe verkooporder"}
         description="Voer aantallen per kleur en maat horizontaal in."
       />
 
@@ -667,9 +676,11 @@ export function SalesOrderForm({
                       event.target.value as SalesOrderStatus,
                     )
                   }
-                  disabled={saving || statusLocked}
+                  disabled={saving || statusLocked || isAgent}
                 >
-                  {statusLocked ? (
+                  {isAgent ? (
+                    <option value={status}>Definitief, naar Ophea ter bevestiging</option>
+                  ) : statusLocked ? (
                     <option value={status}>{status}</option>
                   ) : (
                     <>
@@ -967,8 +978,8 @@ export function SalesOrderForm({
           }
         >
           {saving
-            ? "Verkooporder opslaan..."
-            : "Verkooporder opslaan"}
+            ? isAgent ? "Order plaatsen..." : "Verkooporder opslaan..."
+            : isAgent ? (mode === "edit" ? "Order opslaan" : "Order plaatsen") : "Verkooporder opslaan"}
         </button>
       </div>
     </div>

@@ -1,5 +1,7 @@
 "use client";
 
+import { useAccess } from "@/lib/access-client";
+import { roleLabels, type OrganizationRole } from "@/lib/auth/roles";
 import Link from "next/link";
 import {
   useEffect,
@@ -136,6 +138,7 @@ export function Topbar() {
   const searchInputRef =
     useRef<HTMLInputElement>(null);
 
+  const access = useAccess();
   const [user, setUser] =
     useState<AppUser | null>(null);
   const [searchOpen, setSearchOpen] =
@@ -243,8 +246,13 @@ export function Topbar() {
     );
   }
 
+  // Naam en rol van het echte account; de oude lokale gebruikerslijst
+  // alleen als terugval.
   const displayName =
-    user?.name || "Gebruiker";
+    access?.fullName || access?.email || user?.name || "Gebruiker";
+  const roleLabel = access
+    ? roleLabels[access.role as OrganizationRole] ?? access.role
+    : user?.role || "Gebruiker";
   const initials = displayName
     .split(/\s+/)
     .filter(Boolean)
@@ -402,7 +410,9 @@ export function Topbar() {
                   {displayName}
                 </span>
                 <span className="topbar-profile-role">
-                  {user?.role || "Gebruiker"}
+                  {access?.isAgent && access.agencyName
+                    ? `Agent · ${access.agencyName}`
+                    : roleLabel}
                 </span>
               </div>
 
@@ -421,9 +431,9 @@ export function Topbar() {
                   <div>
                     <strong>{displayName}</strong>
                     <span>
-                      {user?.email ||
-                        user?.role ||
-                        "Gebruiker"}
+                      {access?.email ||
+                        user?.email ||
+                        roleLabel}
                     </span>
                   </div>
                 </div>

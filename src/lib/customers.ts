@@ -4,6 +4,8 @@ import type { CustomerType, VatNumberStatus } from "@/lib/vat-engine";
 export type Customer = {
   id: string;
   customerNumber: string;
+  // Agentschap dat deze klant bedient (alleen na de agentmigratie).
+  agencyId?: string | null;
   companyName: string;
   contactPerson: string;
   email: string;
