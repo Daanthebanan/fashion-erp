@@ -31,5 +31,5 @@ export const roleDescriptions: Record<OrganizationRole, string> = {
   warehouse: "Voorraad, ontvangsten en leveringen.",
   finance: "Facturen en debiteuren.",
   read_only: "Kan alles bekijken, niets wijzigen.",
-  agent: "Alleen eigen orders en klanten van het agentschap, en beschikbaarheid zonder prijzen. Orders gaan naar Ophea ter bevestiging.",
+  agent: "Alleen eigen orders en klanten van het agentschap, en beschikbaarheid zonder prijzen. Een geplaatste order is direct bevestigd; wijzigen gaat via Ophea.",
 };

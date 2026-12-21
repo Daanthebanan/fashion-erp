@@ -4,9 +4,9 @@ import { AccessError, getAccess, requireAgency } from "@/lib/auth/access";
 export const dynamic = "force-dynamic";
 
 /**
- * Een conceptorder klaarzetten voor bevestiging door de merkhouder.
- * Daarna kan een agent de order niet meer wijzigen; de binnendienst
- * bevestigt hem of zet hem terug (DELETE) zodat de agent verder kan.
+ * Een conceptorder plaatsen. Plaatst een agent hem, dan is de order direct
+ * bevestigd en kan de agent niets meer wijzigen. De binnendienst kan een
+ * klaargezet concept terugzetten (DELETE) zodat de agent verder kan.
  */
 export async function POST(
   _: Request,
@@ -46,6 +46,16 @@ async function update(params: Promise<{ id: string }>, submit: boolean) {
     if (!order) throw new AccessError("Verkooporder niet gevonden.", 404);
     if (order.status !== "Concept") {
       throw new AccessError("Alleen een conceptorder kan worden klaargezet.", 400);
+    }
+
+    // Een agent plaatst de order definitief: die staat dan meteen op
+    // Bevestigd; Ophea hoeft niets meer te bevestigen.
+    if (submit && access.isAgent) {
+      const { error: placeError } = await access.supabase.rpc("agent_place_sales_order", {
+        p_order_id: id,
+      });
+      if (placeError) throw new AccessError(placeError.message, 400);
+      return NextResponse.json({ ok: true, submitted: true });
     }
 
     const { error: updateError } = await access.supabase

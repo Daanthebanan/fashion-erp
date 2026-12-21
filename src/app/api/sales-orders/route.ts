@@ -109,7 +109,7 @@ export async function POST(request: Request) {
     if (!String(input.customerId ?? "") || !lines.length) throw new ApiError("Selecteer een klant en minimaal één artikelregel.", 400);
     const { supabase, organizationId, user, isAgent, agencyId } = await context();
     const customerId = await resolveCustomerId(supabase, organizationId, String(input.customerId));
-    // Een agent maakt alleen concepten; de merkhouder bevestigt.
+    // De order wordt als concept aangemaakt en na de regels direct geplaatst.
     if (isAgent) input.status = "Concept";
     // De order hoort bij het agentschap van de agent, of bij het agentschap
     // van de klant als de binnendienst de order invoert.
@@ -139,12 +139,12 @@ export async function POST(request: Request) {
     }
     const { error: lineError } = await supabase.from("sales_order_lines").insert(lineRows);
     if (lineError) { await supabase.from("sales_orders").delete().eq("id", order.id); throw new ApiError(lineError.message); }
-    // Een agent plaatst direct een definitieve order: die staat meteen klaar
-    // voor bevestiging door de merkhouder en kan daarna niet meer worden
-    // gewijzigd. (Pas na de regels, omdat regels alleen bij een nog niet
-    // geplaatste order mogen worden toegevoegd.)
+    // Een agent plaatst direct een definitieve, bevestigde order; Ophea hoeft
+    // niet meer te bevestigen en de agent kan daarna niets meer wijzigen.
+    // (Pas na de regels, omdat regels alleen bij een nog niet geplaatste
+    // order mogen worden toegevoegd.)
     if (isAgent) {
-      const { error: submitError } = await supabase.from("sales_orders").update({ submitted_at: new Date().toISOString() }).eq("id", order.id);
+      const { error: submitError } = await supabase.rpc("agent_place_sales_order", { p_order_id: order.id });
       if (submitError) throw new ApiError(submitError.message);
     }
     const { data: complete, error: completeError } = await supabase.from("sales_orders").select("*, sales_order_lines(*)").eq("id", order.id).single();

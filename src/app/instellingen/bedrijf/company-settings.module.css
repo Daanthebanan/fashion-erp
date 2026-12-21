@@ -135,7 +135,8 @@
 .formGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px;
+  gap: 18px 20px;
+  padding: 22px 24px 26px;
 }
 
 .formGrid label {
@@ -185,7 +186,7 @@
   grid-template-columns: 210px minmax(0, 1fr);
   gap: 24px;
   align-items: center;
-  margin-bottom: 24px;
+  margin: 22px 24px 0;
   padding: 20px;
   border: 1px solid #e3e9f1;
   border-radius: 12px;
@@ -440,4 +441,14 @@
   .bottomBar > div {
     display: none;
   }
+}
+
+/* Keuzelijsten gelijk aan de tekstvelden, ook in Safari. */
+.formGrid select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23536177' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
 }

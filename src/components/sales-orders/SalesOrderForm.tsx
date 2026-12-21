@@ -679,7 +679,7 @@ export function SalesOrderForm({
                   disabled={saving || statusLocked || isAgent}
                 >
                   {isAgent ? (
-                    <option value={status}>Definitief, naar Ophea ter bevestiging</option>
+                    <option value={status}>Definitief: wordt direct bevestigd</option>
                   ) : statusLocked ? (
                     <option value={status}>{status}</option>
                   ) : (

@@ -330,7 +330,7 @@ export default function SalesOrderDetailPage() {
                     onClick={() =>
                       void execute(
                         () => setSalesOrderSubmitted(order.id, true),
-                        "De order is opnieuw geplaatst en staat klaar voor bevestiging door Ophea.",
+                        "De order is geplaatst en bevestigd.",
                       )
                     }
                   >
@@ -473,7 +473,7 @@ export default function SalesOrderDetailPage() {
 
       {order.status === "Concept" && order.submittedAt && (
         <div className={styles.changeNotice}>
-          <strong>{isAgent ? "Wacht op bevestiging" : "Te bevestigen"}</strong>
+          <strong>{isAgent ? "Nog niet bevestigd" : "Te bevestigen"}</strong>
           <span>
             Geplaatst op{" "}
             {new Intl.DateTimeFormat("nl-NL", {
@@ -482,7 +482,7 @@ export default function SalesOrderDetailPage() {
             }).format(new Date(order.submittedAt))}{" "}
             door {describeCreator(order, members)}.
             {isAgent
-              ? " Ophea bevestigt de order. Moet er iets veranderen? Gebruik ‘Wijziging doorgeven’; Ophea past de order aan."
+              ? " Deze order is geplaatst vóór de nieuwe werkwijze; Ophea bevestigt hem nog. Moet er iets veranderen? Gebruik ‘Wijziging doorgeven’."
               : " Controleer de order, pas hem zo nodig aan en bevestig hem."}
           </span>
         </div>
