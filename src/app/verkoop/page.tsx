@@ -73,7 +73,11 @@ export default function SalesPage() {
   >([]);
   const [search, setSearch] = useState("");
   const [members, setMembers] = useState<OrganizationMember[]>([]);
-  const [onlyToConfirm, setOnlyToConfirm] = useState(false);
+  const [onlyToConfirm, setOnlyToConfirm] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).get("filter") === "te-bevestigen",
+  );
   const access = useAccess();
   const isAgent = Boolean(access?.isAgent);
 
@@ -222,6 +226,7 @@ export default function SalesPage() {
               Alleen te bevestigen ({toConfirm.length})
             </label>
           )}
+
         </div>
 
         <div className="table-wrapper">

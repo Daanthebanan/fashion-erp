@@ -71,7 +71,7 @@ export default function OpenToBuyPage() {
   const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [view, setView] = useState<View>("free");
+  const [view, setView] = useState<View>(() => { if (typeof window === "undefined") return "free"; const v = new URLSearchParams(window.location.search).get("view"); return v === "short" || v === "all" ? v : "free"; });
   const [collection, setCollection] = useState("");
   const [supplierFilter, setSupplierFilter] = useState("");
   const [search, setSearch] = useState("");

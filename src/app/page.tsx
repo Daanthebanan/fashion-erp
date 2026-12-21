@@ -23,10 +23,28 @@ import {
 import {
   getSalesOrders,
   loadSalesOrders,
+  loadDeliveriesToInvoice,
+  setDeliveryInvoiced,
+  type DeliveryToInvoice,
   getSalesOrderTotals,
   type SalesOrder,
 } from "@/lib/sales";
 import styles from "./dashboard.module.css";
+import insightStyles from "@/components/dashboard/dashboard-insights.module.css";
+import {
+  OrderIntakeChart,
+  ReadyToInvoiceCard,
+  RecentOrdersCard,
+  SlowMoversCard,
+  StockMetric,
+  shortVariantCount,
+  slowMoverRows,
+  SoldVsPurchasedChart,
+  TodoCard,
+  TopArticlesChart,
+} from "@/components/dashboard/dashboard-insights";
+import { getStoredProducts } from "@/lib/articles";
+import { getCustomers as getCachedCustomers } from "@/lib/master-data";
 import {
   AppIcon,
   type AppIconName,
@@ -144,6 +162,26 @@ export default function DashboardPage() {
     InventoryVariantRow[]
   >([]);
   const [loaded, setLoaded] = useState(false);
+  const [deliveriesToInvoice, setDeliveriesToInvoice] = useState<DeliveryToInvoice[]>([]);
+  const products = getStoredProducts();
+  const collectionByProduct = useMemo(
+    () => new Map(products.map((product) => [product.id, product.collection])),
+    [products],
+  );
+  const stockSignals = useMemo(
+    () => ({
+      short: shortVariantCount(salesOrders, purchaseOrders),
+      high: slowMoverRows(salesOrders, purchaseOrders, products).length,
+    }),
+    [salesOrders, purchaseOrders, products],
+  );
+
+  useEffect(() => {
+    // Verzendingen die nog in Exact gefactureerd moeten worden.
+    loadDeliveriesToInvoice()
+      .then(setDeliveriesToInvoice)
+      .catch(() => setDeliveriesToInvoice([]));
+  }, []);
 
   useEffect(() => {
     async function loadDashboardData() {
@@ -346,30 +384,39 @@ export default function DashboardPage() {
     return null;
   }
 
+  // Orderintake: bevestigde orders (niet concept of geannuleerd), excl. btw.
+  const monthKey = new Date().toISOString().slice(0, 7);
+  const countedOrders = salesOrders.filter(
+    (order) => order.status !== "Concept" && order.status !== "Geannuleerd",
+  );
+  const intakeThisMonth = countedOrders
+    .filter((order) => order.orderDate?.slice(0, 7) === monthKey)
+    .reduce((total, order) => total + getSalesOrderTotals(order).subtotal, 0);
+
+  // Ophea factureert in Exact: geleverde orders die daar nog gefactureerd moeten worden.
+  const toInvoice = deliveriesToInvoice;
+  const toInvoiceValue = toInvoice.reduce(
+    (total, delivery) => total + delivery.subtotal,
+    0,
+  );
+
   const metrics = [
     {
-      label: "Omzet deze maand",
-      value: money(
-        dashboard.revenueThisMonth,
-      ),
+      label: "Orderintake deze maand",
+      value: money(intakeThisMonth),
       change: "Rapportage",
-      detail: "geboekte omzet excl. btw",
+      detail: "bevestigde orders excl. btw",
       href: "/rapportages",
       tone: "positive",
       icon: "trend" as AppIconName,
     },
     {
-      label: "Openstaande facturen",
-      value: money(
-        dashboard.openInvoiceAmount,
-      ),
-      change: `${dashboard.openInvoiceCount} facturen`,
-      detail: `${dashboard.overdueInvoiceCount} vervallen`,
-      href: "/facturen",
-      tone:
-        dashboard.overdueInvoiceCount > 0
-          ? "warning"
-          : "neutral",
+      label: "Te factureren",
+      value: money(toInvoiceValue),
+      change: `${toInvoice.length} ${toInvoice.length === 1 ? "verzending" : "verzendingen"}`,
+      detail: "nog factureren in Exact",
+      href: "#te-factureren",
+      tone: toInvoice.length > 0 ? "warning" : "neutral",
       icon: "wallet" as AppIconName,
     },
     {
@@ -382,20 +429,6 @@ export default function DashboardPage() {
       href: "/verkoop",
       tone: "positive",
       icon: "clipboard" as AppIconName,
-    },
-    {
-      label: "Lage voorraad",
-      value: String(
-        dashboard.lowStockVariants,
-      ),
-      change: "Voorraad",
-      detail: "varianten op of onder minimum",
-      href: "/voorraad",
-      tone:
-        dashboard.lowStockVariants > 0
-          ? "warning"
-          : "positive",
-      icon: "box" as AppIconName,
     },
   ];
 
@@ -464,182 +497,37 @@ export default function DashboardPage() {
             </div>
           </Link>
         ))}
+        <StockMetric
+          short={stockSignals.short}
+          high={stockSignals.high}
+        />
       </section>
 
-      <section className={styles.mainGrid}>
-        <article className="content-card">
-          <div className="content-card-header">
-            <div>
-              <h2 className="content-card-title">
-                Recente verkooporders
-              </h2>
-              <p className="content-card-description">
-                De laatst aangemaakte en gewijzigde
-                orders.
-              </p>
-            </div>
+      {/* Rij 1: wat er te doen is, orderintake en de laatste orders. */}
+      <section className={insightStyles.rowThree}>
+        <TodoCard
+          orders={salesOrders}
+          purchaseOrders={purchaseOrders}
+          products={products}
+          deliveriesToInvoice={deliveriesToInvoice}
+        />
+        <OrderIntakeChart orders={salesOrders} collectionByProduct={collectionByProduct} />
+        <RecentOrdersCard
+          orders={recentSalesOrders}
+          statusTone={(status) => orderTone(status)}
+          totalOf={(order) => getSalesOrderTotals(order).total}
+        />
+      </section>
 
-            <Link
-              href="/verkoop"
-              className="text-button"
-            >
-              Alle verkooporders →
-            </Link>
-          </div>
-
-          <div className="table-wrapper">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Ordernummer</th>
-                  <th>Klant</th>
-                  <th>Orderdatum</th>
-                  <th>Leverdatum</th>
-                  <th>Status</th>
-                  <th className="table-number">
-                    Bedrag
-                  </th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {recentSalesOrders.map(
-                  (order) => (
-                    <tr key={order.id}>
-                      <td>
-                        <Link
-                          className="table-link"
-                          href={`/verkoop/${order.id}`}
-                        >
-                          {order.orderNumber}
-                        </Link>
-                      </td>
-                      <td className="table-primary">
-                        <Link
-                          className={styles.rowLink}
-                          href={`/verkoop/${order.id}`}
-                        >
-                          {order.customerName}
-                        </Link>
-                      </td>
-                      <td>
-                        {date(order.orderDate)}
-                      </td>
-                      <td>
-                        {date(
-                          order.requestedDeliveryDate,
-                        )}
-                      </td>
-                      <td>
-                        <StatusBadge
-                          label={order.status}
-                          tone={orderTone(
-                            order.status,
-                          )}
-                        />
-                      </td>
-                      <td className="table-number table-primary">
-                        {money(
-                          getSalesOrderTotals(
-                            order,
-                          ).total,
-                        )}
-                      </td>
-                    </tr>
-                  ),
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          {recentSalesOrders.length === 0 && (
-            <div className={styles.empty}>
-              Nog geen verkooporders.
-            </div>
-          )}
-        </article>
-
-        <aside className={styles.sideColumn}>
-          <article className="content-card">
-            <div className="content-card-header">
-              <div>
-                <h2 className="content-card-title">
-                  Top 10 klanten YTD
-                </h2>
-                <p className="content-card-description">
-                  Op basis van geboekte omzet
-                  exclusief btw.
-                </p>
-              </div>
-
-              <Link
-                href="/rapportages"
-                className="text-button"
-              >
-                Rapport →
-              </Link>
-            </div>
-
-            <div className={styles.customerList}>
-              {dashboard.topCustomers.map(
-                (customer, index) => (
-                  <Link
-                    key={
-                      customer.customerId ||
-                      customer.customerNumber
-                    }
-                    href="/klanten"
-                    className={
-                      styles.customerRow
-                    }
-                  >
-                    <span
-                      className={
-                        styles.rank
-                      }
-                    >
-                      {index + 1}
-                    </span>
-
-                    <span
-                      className={
-                        styles.customerInfo
-                      }
-                    >
-                      <strong>
-                        {customer.customerName}
-                      </strong>
-                      <small>
-                        {customer.invoiceCount}{" "}
-                        {customer.invoiceCount ===
-                        1
-                          ? "factuur"
-                          : "facturen"}
-                      </small>
-                    </span>
-
-                    <strong
-                      className={
-                        styles.customerRevenue
-                      }
-                    >
-                      {money(customer.revenue)}
-                    </strong>
-                  </Link>
-                ),
-              )}
-            </div>
-
-            {dashboard.topCustomers.length ===
-              0 && (
-              <div className={styles.empty}>
-                Nog geen geboekte omzet in dit
-                kalenderjaar.
-              </div>
-            )}
-          </article>
-
-          <article className="content-card">
+      {/* Rij 2: drie even hoge blokken. */}
+      <section className={insightStyles.rowThree}>
+        <SoldVsPurchasedChart
+          orders={salesOrders}
+          purchaseOrders={purchaseOrders}
+          collectionByProduct={collectionByProduct}
+        />
+        <TopArticlesChart orders={salesOrders} />
+          <article className={`content-card ${insightStyles.card}`}>
             <div className="content-card-header">
               <div>
                 <h2 className="content-card-title">
@@ -650,6 +538,13 @@ export default function DashboardPage() {
                   inkooporders.
                 </p>
               </div>
+
+              <Link
+                href="/inkoop"
+                className="text-button"
+              >
+                Alle inkooporders →
+              </Link>
             </div>
 
             <div className="delivery-list">
@@ -712,117 +607,33 @@ export default function DashboardPage() {
               </div>
             )}
 
-            <Link
-              href="/inkoop"
-              className="secondary-full-button"
-            >
-              Bekijk alle inkooporders
-            </Link>
           </article>
 
-        </aside>
       </section>
 
-      <section className="dashboard-quicklinks-section">
-        <h2 className="dashboard-quicklinks-title">
-          Snelkoppelingen
-        </h2>
-
-        <div className="dashboard-quicklinks-row">
-          <Link
-            href="/verkoop/nieuw"
-            className="dashboard-quicklink"
-          >
-            <AppIcon
-              name="document"
-              size={26}
-            />
-            <span>
-              Nieuwe
-              <br />
-              verkooporder
-            </span>
-          </Link>
-
-          <Link
-            href="/inkoop/nieuw"
-            className="dashboard-quicklink"
-          >
-            <AppIcon
-              name="sales"
-              size={26}
-            />
-            <span>
-              Nieuwe
-              <br />
-              inkooporder
-            </span>
-          </Link>
-
-          <Link
-            href="/artikelen/nieuw"
-            className="dashboard-quicklink"
-          >
-            <AppIcon
-              name="shirt"
-              size={26}
-            />
-            <span>Nieuw artikel</span>
-          </Link>
-
-          <Link
-            href="/klanten"
-            className="dashboard-quicklink"
-          >
-            <AppIcon
-              name="userPlus"
-              size={26}
-            />
-            <span>Nieuwe klant</span>
-          </Link>
-
-          <Link
-            href="/voorraad"
-            className="dashboard-quicklink"
-          >
-            <AppIcon
-              name="box"
-              size={26}
-            />
-            <span>
-              Voorraad
-              <br />
-              overzicht
-            </span>
-          </Link>
-
-          <Link
-            href="/debiteuren"
-            className="dashboard-quicklink"
-          >
-            <AppIcon
-              name="wallet"
-              size={26}
-            />
-            <span>
-              Openstaande
-              <br />
-              posten
-            </span>
-          </Link>
-
-          <Link
-            href="/rapportages"
-            className="dashboard-quicklink"
-          >
-            <AppIcon
-              name="chart"
-              size={26}
-            />
-            <span>Rapportages</span>
-          </Link>
-        </div>
+      {/* Klaar om te factureren in Exact. */}
+      <section className={insightStyles.rowFull}>
+        <ReadyToInvoiceCard
+          deliveries={deliveriesToInvoice}
+          customers={getCachedCustomers()}
+          onMarkInvoiced={async (deliveryId) => {
+            await setDeliveryInvoiced(deliveryId, true);
+            setDeliveriesToInvoice((current) =>
+              current.filter((delivery) => delivery.id !== deliveryId),
+            );
+          }}
+        />
       </section>
+
+      {/* Rij 3: slow movers over de volle breedte. */}
+      <section className={insightStyles.rowFull}>
+        <SlowMoversCard
+          orders={salesOrders}
+          purchaseOrders={purchaseOrders}
+          products={products}
+        />
+      </section>
+
     </div>
   );
 }

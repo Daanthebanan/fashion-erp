@@ -1,0 +1,459 @@
+.card {
+  display: flex;
+  height: 100%;
+  min-width: 0;
+  flex-direction: column;
+  margin: 0;
+}
+
+.cardHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px 6px;
+}
+
+.plot {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 220px;
+  padding: 0 12px 10px;
+}
+
+.plot {
+  align-items: center;
+}
+
+.plot svg {
+  display: block;
+  width: 100%;
+  height: 220px;
+}
+
+.grid {
+  stroke: #ebedf0;
+  stroke-width: 1;
+}
+
+.axis {
+  fill: #87919e;
+  font-size: 11px;
+}
+
+.value {
+  fill: #1b2430;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 12px;
+  color: #5f6b7a;
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legendSwatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.tooltip {
+  position: absolute;
+  z-index: 5;
+  min-width: 140px;
+  border: 1px solid #dfe3e8;
+  border-radius: 6px;
+  background: #fff;
+  padding: 8px 10px;
+  box-shadow: 0 6px 18px rgba(24, 44, 66, 0.12);
+  color: #1b2430;
+  font-size: 12px;
+  line-height: 1.5;
+  pointer-events: none;
+}
+
+.tooltipTitle {
+  font-weight: 700;
+}
+
+.empty,
+.done {
+  padding: 28px 16px;
+  color: #87919e;
+  font-size: 13px;
+}
+
+.done {
+  color: #218a5a;
+  font-weight: 650;
+}
+
+.toggle {
+  display: inline-flex;
+  border: 1px solid #dfe3e8;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.toggle button {
+  border: 0;
+  background: #fff;
+  padding: 5px 10px;
+  color: #5f6b7a;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.toggle .toggleActive {
+  background: #0875c1;
+  color: #fff;
+}
+
+.barList {
+  display: grid;
+  flex: 1;
+  align-content: space-evenly;
+  gap: 6px;
+  margin: 0;
+  padding: 6px 16px 16px;
+  list-style: none;
+}
+
+.barList li {
+  display: grid;
+  grid-template-columns: minmax(90px, 1fr) minmax(0, 1.2fr) auto;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.barLabel {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.barLabel strong {
+  overflow: hidden;
+  color: #1b2430;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.barLabel span {
+  display: none;
+}
+
+.barTrack {
+  height: 10px;
+  border-radius: 4px;
+  background: #f1f3f6;
+}
+
+.barFill {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: #0875c1;
+}
+
+.barValue {
+  min-width: 64px;
+  color: #1b2430;
+  font-weight: 650;
+  text-align: right;
+}
+
+.todoList {
+  margin: 0;
+  padding: 4px 8px 10px;
+  list-style: none;
+}
+
+.todoLink {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: 6px;
+  padding: 9px 8px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.todoLink:hover {
+  background: #f4f6f8;
+}
+
+.todoCount {
+  display: inline-flex;
+  min-width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 15px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.todoWarning {
+  background: #fff3df;
+  color: #8a5209;
+}
+
+.todoInfo {
+  background: #e9f4fb;
+  color: #05649f;
+}
+
+.todoText {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  font-size: 12px;
+}
+
+.todoText strong {
+  color: #1b2430;
+  font-size: 13px;
+}
+
+.todoText span {
+  color: #5f6b7a;
+}
+
+.todoArrow {
+  color: #87919e;
+  font-size: 18px;
+}
+
+.rowMain,
+.rowThree,
+.rowFull {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 14px;
+  align-items: stretch;
+}
+
+.rowMain {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+
+.rowThree {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.rowFull {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.rowThree > :global(.content-card),
+.rowMain > :global(.content-card) {
+  margin: 0;
+}
+
+@media (max-width: 1180px) {
+  .rowThree {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 860px) {
+  .rowMain,
+  .rowThree {
+    grid-template-columns: 1fr;
+  }
+}
+
+.todoGroups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 8px 12px;
+  overflow-y: auto;
+  max-height: 360px;
+}
+
+.todoGroups {
+  gap: 2px !important;
+}
+
+.todoGroup {
+  border-radius: 6px;
+}
+
+.todoGroup[open] {
+  background: #f8f9fb;
+  padding-bottom: 6px;
+}
+
+.todoGroupTitle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  border-radius: 6px;
+  padding: 9px 8px;
+  color: #1b2430;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+
+.todoGroupTitle::-webkit-details-marker {
+  display: none;
+}
+
+.todoGroupTitle:hover {
+  background: #f4f6f8;
+}
+
+.todoGroupLabel {
+  flex: 1;
+}
+
+.todoChevron {
+  color: #87919e;
+  font-size: 18px;
+  transition: transform 120ms ease;
+}
+
+.todoGroup[open] .todoChevron {
+  transform: rotate(90deg);
+}
+
+.todoGroup .todoCount {
+  min-width: 22px;
+  height: 22px;
+  border-radius: 11px;
+  font-size: 11px;
+}
+
+.todoGroup .todoList {
+  padding: 2px 0 0;
+}
+
+.todoGroup .todoLink {
+  padding: 6px 8px 6px 38px;
+}
+
+.todoMore {
+  display: block;
+  padding: 2px 8px 0 38px;
+  color: #0875c1;
+  font-size: 12px;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.orderList {
+  margin: 0;
+  padding: 2px 8px 10px;
+  list-style: none;
+}
+
+.orderLink {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  border-radius: 6px;
+  padding: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.orderLink:hover {
+  background: #f4f6f8;
+}
+
+.orderAmount {
+  min-width: 72px;
+  color: #1b2430;
+  font-size: 12px;
+  font-weight: 650;
+  text-align: right;
+}
+
+.meta {
+  color: #87919e;
+  font-size: 11px;
+}
+
+.slowTable td {
+  vertical-align: middle;
+}
+
+.rate {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.rateTrack {
+  width: 90px;
+  height: 8px;
+  border-radius: 4px;
+  background: #f1f3f6;
+  overflow: hidden;
+}
+
+.rateFill {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+}
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.select {
+  min-height: 32px;
+  border: 1px solid #dfe3e8;
+  border-radius: 6px;
+  background: #fff;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.stockMetric {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.stockTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.stockLink {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+  color: inherit;
+  text-decoration: none;
+}
