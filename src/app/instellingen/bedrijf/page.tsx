@@ -953,43 +953,6 @@ export default function CompanySettingsPage() {
                 </label>
               </div>
 
-              <div className={styles.switchList}>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={settings.sales.reserveStockOnConfirmation}
-                    onChange={(event) =>
-                      updateGroup("sales", {
-                        reserveStockOnConfirmation:
-                          event.target.checked,
-                      })
-                    }
-                  />
-                  <div>
-                    <strong>Voorraad reserveren bij bevestiging</strong>
-                    <span>
-                      Uit laten voor voororders; voorraad wordt dan pas via allocatie gereserveerd.
-                    </span>
-                  </div>
-                </label>
-
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={settings.sales.automaticallyCreateInvoice}
-                    onChange={(event) =>
-                      updateGroup("sales", {
-                        automaticallyCreateInvoice:
-                          event.target.checked,
-                      })
-                    }
-                  />
-                  <div>
-                    <strong>Automatisch factuurconcept maken</strong>
-                    <span>Maak na verzending automatisch een conceptfactuur.</span>
-                  </div>
-                </label>
-              </div>
             </section>
           )}
 
