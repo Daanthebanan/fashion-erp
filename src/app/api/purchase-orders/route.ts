@@ -38,6 +38,8 @@ function mapPurchaseOrder(row: any) {
         line.product_variants?.sku ?? "",
       color:
         line.product_variants?.color ?? "",
+      colorCode:
+        line.product_variants?.color_code ?? "",
       size:
         line.product_variants?.size ?? "",
       collectionCode:
@@ -113,6 +115,7 @@ export async function GET() {
             product_variants(
               sku,
               color,
+              color_code,
               size,
               products(
                 id,

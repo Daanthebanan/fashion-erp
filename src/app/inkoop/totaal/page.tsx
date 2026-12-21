@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
 import { PageHeader } from "@/components/ui/page-header";
+import { resolveColor } from "@/lib/master-data";
 import type {
   PurchaseOrder,
   PurchaseOrderStatus,
@@ -65,6 +66,7 @@ type TotalsRow = {
   detail: string;
   productCode?: string;
   color?: string;
+  colorCode?: string;
   bySize: Record<string, number>;
   quantity: number;
   value: number;
@@ -180,14 +182,17 @@ export default function PurchaseTotalsPage() {
       supplier.orders.add(line.order.orderNumber);
 
       const articleKey = `${line.productCode}__${line.color}`;
+      const colorCode =
+        line.colorCode?.trim() || resolveColor(line.color)?.code || "";
       const article = supplier.articles.get(articleKey) ?? {
         ...emptyRow(
           `${supplierName}__${articleKey}`,
           line.productName,
-          `${line.productCode} · ${line.color}`,
+          `${line.productCode} · ${colorCode ? `${colorCode} ` : ""}${line.color}`,
         ),
         productCode: line.productCode,
         color: line.color,
+        colorCode,
       };
       supplier.articles.set(articleKey, article);
 
@@ -217,48 +222,66 @@ export default function PurchaseTotalsPage() {
 
   const orderCount = new Set(lines.map((line) => line.order.id)).size;
 
+  function articleCells(article: TotalsRow, sizeList: string[]) {
+    return [
+      article.productCode ?? "",
+      article.label,
+      article.colorCode ?? "",
+      article.color ?? "",
+      ...sizeList.map((size) => article.bySize[size] ?? 0),
+      article.quantity,
+      Math.round(article.value * 100) / 100,
+    ];
+  }
+
+  function totalCells(row: TotalsRow, label: string, sizeList: string[]) {
+    return [
+      label,
+      "",
+      "",
+      "",
+      ...sizeList.map((size) => row.bySize[size] ?? 0),
+      row.quantity,
+      Math.round(row.value * 100) / 100,
+    ];
+  }
+
+  function sheetName(name: string, used: Set<string>) {
+    const base =
+      name.replace(/[\\/?*:[\]]/g, " ").trim().slice(0, 31) || "Leverancier";
+    let candidate = base;
+    let counter = 2;
+
+    while (used.has(candidate.toLowerCase())) {
+      const suffix = ` (${counter++})`;
+      candidate = `${base.slice(0, 31 - suffix.length)}${suffix}`;
+    }
+
+    used.add(candidate.toLowerCase());
+    return candidate;
+  }
+
   function exportExcel() {
-    const header = [
-      "Leverancier",
+    const articleHeader = [
+      "Artikelnummer",
       "Artikel",
+      "Kleurcode",
       "Kleur",
-      ...sizes,
-      "Totaal stuks",
-      "Inkoopwaarde",
     ];
     const rows: (string | number)[][] = [];
 
     for (const supplier of suppliers) {
       for (const article of supplier.articles) {
-        rows.push([
-          supplier.row.label,
-          `${article.productCode} ${article.label}`,
-          article.color ?? "",
-          ...sizes.map((size) => article.bySize[size] ?? 0),
-          article.quantity,
-          Math.round(article.value * 100) / 100,
-        ]);
+        rows.push([supplier.row.label, ...articleCells(article, sizes)]);
       }
-      rows.push([
-        `Totaal ${supplier.row.label}`,
-        "",
-        "",
-        ...sizes.map((size) => supplier.row.bySize[size] ?? 0),
-        supplier.row.quantity,
-        Math.round(supplier.row.value * 100) / 100,
-      ]);
+      rows.push(["", ...totalCells(supplier.row, `Totaal ${supplier.row.label}`, sizes)]);
     }
 
+    rows.push(["", ...totalCells(total, "Totaal alle leveranciers", sizes)]);
     rows.push([
-      "Totaal alle leveranciers",
       "",
-      "",
-      ...sizes.map((size) => total.bySize[size] ?? 0),
-      total.quantity,
-      Math.round(total.value * 100) / 100,
-    ]);
-    rows.push([
       "Maatboog %",
+      "",
       "",
       "",
       ...sizes.map(
@@ -271,9 +294,36 @@ export default function PurchaseTotalsPage() {
       "",
     ]);
 
-    const sheet = XLSX.utils.aoa_to_sheet([header, ...rows]);
     const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, sheet, "Inkooptotalen");
+    const usedNames = new Set<string>();
+    XLSX.utils.book_append_sheet(
+      workbook,
+      XLSX.utils.aoa_to_sheet([
+        ["Leverancier", ...articleHeader, ...sizes, "Totaal stuks", "Inkoopwaarde"],
+        ...rows,
+      ]),
+      sheetName("Alle leveranciers", usedNames),
+    );
+
+    // Eén tabblad per fabrikant, klaar om door te sturen: alleen de maten
+    // die bij die fabrikant voorkomen, met artikel- en kleurnummer.
+    for (const supplier of suppliers) {
+      const supplierSizes = sizes.filter(
+        (size) => (supplier.row.bySize[size] ?? 0) > 0,
+      );
+      XLSX.utils.book_append_sheet(
+        workbook,
+        XLSX.utils.aoa_to_sheet([
+          [...articleHeader, ...supplierSizes, "Totaal stuks", "Inkoopwaarde"],
+          ...supplier.articles.map((article) =>
+            articleCells(article, supplierSizes),
+          ),
+          totalCells(supplier.row, "Totaal", supplierSizes),
+        ]),
+        sheetName(supplier.row.label, usedNames),
+      );
+    }
+
     XLSX.writeFile(
       workbook,
       `inkooptotalen${collection ? `-${collection}` : ""}.xlsx`,

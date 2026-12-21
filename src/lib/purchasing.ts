@@ -22,6 +22,8 @@ export type PurchaseOrderLine = {
   variantId: string;
   sku: string;
   color: string;
+  // Kleurnummer uit Stamgegevens (bijv. 32); alleen gevuld vanuit de API.
+  colorCode?: string;
   size: string;
   orderedQuantity: number;
   receivedQuantity: number;
