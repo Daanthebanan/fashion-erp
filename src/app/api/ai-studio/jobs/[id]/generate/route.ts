@@ -436,7 +436,9 @@ export async function POST(
 
     const model =
       process.env.OPENAI_IMAGE_MODEL?.trim() ||
-      "gpt-image-1.5";
+      // gpt-image-1.5 is door OpenAI uitgefaseerd (december 2026). Dit
+      // model ondersteunt een transparante achtergrond; getest op 21-12-2026.
+      "gpt-image-2.6-sunburst";
 
     const transparent =
       isTransparentPreset(presetName);
@@ -507,19 +509,38 @@ export async function POST(
       "background",
       transparent ? "transparent" : "opaque",
     );
-    openAiForm.set("input_fidelity", "high");
+    // Alleen de oudere gpt-image-1-modellen kennen input_fidelity.
+    if (model.startsWith("gpt-image-1")) {
+      openAiForm.set("input_fidelity", "high");
+    }
 
-    const openAiResponse = await fetch(
-      OPENAI_IMAGE_ENDPOINT,
-      {
+    const sendToOpenAi = () =>
+      fetch(OPENAI_IMAGE_ENDPOINT, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${apiKey}`,
         },
         body: openAiForm,
         signal: AbortSignal.timeout(170_000),
-      },
-    );
+      });
+
+    let openAiResponse = await sendToOpenAi();
+
+    // Nieuwere beeldmodellen kennen niet altijd elke optie. Weigert OpenAI
+    // een optie, probeer het dan één keer opnieuw zonder die optie.
+    for (let attempt = 0; attempt < 2 && openAiResponse.status === 400; attempt += 1) {
+      const firstError = (await openAiResponse
+        .clone()
+        .json()
+        .catch(() => null)) as OpenAiImageResponse | null;
+      const message = firstError?.error?.message ?? "";
+      const optional = ["input_fidelity", "quality"].filter(
+        (name) => message.includes(name) && openAiForm.has(name),
+      );
+      if (optional.length === 0) break;
+      for (const name of optional) openAiForm.delete(name);
+      openAiResponse = await sendToOpenAi();
+    }
 
     const requestId =
       openAiResponse.headers.get("x-request-id");

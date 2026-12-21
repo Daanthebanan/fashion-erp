@@ -1,5 +1,7 @@
+"use client";
+
 import Link from "next/link";
-import { aiStudioDemoJobs } from "@/lib/ai-studio/demo-data";
+import { useEffect, useState } from "react";
 import type {
   AiStudioJobStatus,
   AiStudioJobType,
@@ -37,18 +39,49 @@ function formatDate(value: string) {
   }).format(new Date(value));
 }
 
+type OverviewJob = {
+  id: string;
+  articleId: string;
+  articleCode: string;
+  articleName: string;
+  type: AiStudioJobType;
+  status: AiStudioJobStatus;
+  presetName: string;
+  createdAt: string;
+};
+
 export default function AiStudioPage() {
-  const completed = aiStudioDemoJobs.filter(
+  const [jobs, setJobs] = useState<OverviewJob[] | null>(null);
+  const [loadError, setLoadError] = useState("");
+
+  useEffect(() => {
+    fetch("/api/ai-studio/jobs", { cache: "no-store" })
+      .then(async (response) => {
+        const body = await response.json().catch(() => null);
+        if (!response.ok) throw new Error(body?.error || "Opdrachten laden mislukt.");
+        const list = Array.isArray(body) ? body : Array.isArray(body?.jobs) ? body.jobs : [];
+        setJobs(list as OverviewJob[]);
+      })
+      .catch((error) => {
+        setLoadError(error instanceof Error ? error.message : "Opdrachten laden mislukt.");
+        setJobs([]);
+      });
+  }, []);
+
+  const allJobs = jobs ?? [];
+  const recentJobs = allJobs.slice(0, 8);
+
+  const completed = allJobs.filter(
     (job) => job.status === "COMPLETED",
   ).length;
 
-  const active = aiStudioDemoJobs.filter(
+  const active = allJobs.filter(
     (job) =>
       job.status === "PROCESSING" ||
       job.status === "QUEUED",
   ).length;
 
-  const failed = aiStudioDemoJobs.filter(
+  const failed = allJobs.filter(
     (job) => job.status === "FAILED",
   ).length;
 
@@ -92,10 +125,10 @@ export default function AiStudioPage() {
             AI-opdrachten
           </div>
           <div className={styles.kpiValue}>
-            {aiStudioDemoJobs.length}
+            {jobs === null ? "…" : allJobs.length}
           </div>
           <div className={styles.kpiMeta}>
-            Demo-opdrachten in deze foundation
+            Alle beeldopdrachten
           </div>
         </article>
 
@@ -161,7 +194,17 @@ export default function AiStudioPage() {
                 </tr>
               </thead>
               <tbody>
-                {aiStudioDemoJobs.map((job) => (
+                {jobs === null && (
+                  <tr>
+                    <td colSpan={5}>Opdrachten laden…</td>
+                  </tr>
+                )}
+                {jobs !== null && recentJobs.length === 0 && (
+                  <tr>
+                    <td colSpan={5}>{loadError || "Nog geen opdrachten. Start in de Workspace."}</td>
+                  </tr>
+                )}
+                {recentJobs.map((job) => (
                   <tr key={job.id}>
                     <td>
                       <div className={styles.jobPrimary}>

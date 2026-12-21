@@ -329,9 +329,22 @@ export function Sidebar() {
     );
   }, [pathname, visibleGroups]);
 
+  // Alleen het meest specifieke menu-item licht op: op /ai-studio/workspace
+  // is dat Workspace, niet ook Overzicht (/ai-studio).
+  const allHrefs = useMemo(
+    () => visibleGroups.flatMap((group) => group.items.map((item) => item.href)),
+    [visibleGroups],
+  );
+
+  function matches(href: string) {
+    return pathname === href || pathname.startsWith(`${href}/`);
+  }
+
   function isActive(href: string) {
-    return pathname === href ||
-      pathname.startsWith(`${href}/`);
+    if (!matches(href)) return false;
+    return !allHrefs.some(
+      (other) => other.length > href.length && other.startsWith(href) && matches(other),
+    );
   }
 
   function toggleGroup(id: string) {

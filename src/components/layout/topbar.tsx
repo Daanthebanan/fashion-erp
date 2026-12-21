@@ -128,6 +128,8 @@ function pageTitle(pathname: string) {
     return "Instellingen";
   if (pathname.startsWith("/help"))
     return "Helpcentrum";
+  if (pathname.startsWith("/ai-studio"))
+    return "AI Studio";
 
   return "STiTch Fashion ERP";
 }

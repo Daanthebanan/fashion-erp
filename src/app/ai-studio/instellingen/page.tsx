@@ -36,42 +36,42 @@ export default function AiStudioSettingsPage() {
               <div>
                 <strong>Beeldprovider</strong>
                 <span>
-                  Wordt in een volgende run gekozen en aangesloten.
+                  OpenAI maakt de packshots (beeldmodel gpt-image-2.6).
                 </span>
               </div>
-              <div className={styles.pill}>Niet gekoppeld</div>
+              <div className={styles.pill}>Gekoppeld</div>
             </div>
 
             <div className={styles.settingRow}>
               <div>
                 <strong>Bestandsopslag</strong>
                 <span>
-                  Resultaten worden later centraal in Supabase
-                  Storage opgeslagen.
+                  Bronfoto's en resultaten staan centraal opgeslagen
+                  in Supabase Storage.
                 </span>
               </div>
-              <div className={styles.pill}>Voorbereid</div>
+              <div className={styles.pill}>Actief</div>
             </div>
 
             <div className={styles.settingRow}>
               <div>
                 <strong>Artikelkoppeling</strong>
                 <span>
-                  Goedgekeurde beelden kunnen later vanuit AI
-                  Studio aan artikelen worden gekoppeld.
+                  Een goedgekeurd beeld wordt de hoofdafbeelding in
+                  het Media Center van het artikel.
                 </span>
               </div>
-              <div className={styles.pill}>Run 2</div>
+              <div className={styles.pill}>Actief</div>
             </div>
 
             <div className={styles.settingRow}>
               <div>
                 <strong>Model Studio</strong>
                 <span>
-                  Wordt actief nadat de packshotworkflow stabiel is.
+                  Modelfoto's maken is nog niet beschikbaar.
                 </span>
               </div>
-              <div className={styles.pill}>Vervolg</div>
+              <div className={styles.pill}>Nog niet beschikbaar</div>
             </div>
           </div>
         </div>
