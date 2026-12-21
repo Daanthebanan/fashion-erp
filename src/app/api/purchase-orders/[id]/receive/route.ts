@@ -80,7 +80,18 @@ export async function POST(
         .from("purchase_orders")
         .select(`
           *,
-          purchase_order_lines(*)
+          purchase_order_lines(
+            *,
+            product_variants(
+              sku,
+              color,
+              size,
+              products(
+                id,
+                name
+              )
+            )
+          )
         `)
         .eq(
           "organization_id",
@@ -151,6 +162,8 @@ export async function POST(
     }
 
     const receiptLines = [];
+    let totalOrdered = 0;
+    let totalReceived = 0;
 
     for (
       const line of order.purchase_order_lines
@@ -160,9 +173,18 @@ export async function POST(
           receivedByLine[line.id] ?? 0,
         );
 
+      totalOrdered += Number(line.ordered_quantity ?? 0);
+      totalReceived +=
+        Number(line.received_quantity ?? 0) +
+        Math.max(quantity, 0);
+
       if (quantity <= 0) {
         continue;
       }
+
+      // Orderregels bewaren alleen de variant; artikelgegevens komen
+      // van de variant, zodat de ontvangst leesbaar blijft.
+      const variant = line.product_variants ?? {};
 
       await increaseStock({
         organizationId,
@@ -209,23 +231,51 @@ export async function POST(
         variant_id:
           line.variant_id,
         product_id:
-          line.product_id ?? null,
+          variant.products?.id ?? null,
         sku:
-          line.sku ?? "",
+          variant.sku ?? "",
         product_name:
-          line.product_name ?? "",
+          variant.products?.name ?? "",
         color:
-          line.color ?? "",
+          variant.color ?? "",
         size:
-          line.size ?? "",
+          variant.size ?? "",
         quantity,
       });
     }
 
     if (receiptLines.length > 0) {
-      await supabase
+      const { error: linesError } = await supabase
         .from("purchase_receipt_lines")
         .insert(receiptLines);
+
+      if (linesError) {
+        throw new ApiError(linesError.message);
+      }
+    }
+
+    // Status volgt de ontvangen aantallen; een geannuleerde order blijft
+    // geannuleerd.
+    if (order.status !== "Geannuleerd" && totalReceived > 0) {
+      const nextStatus =
+        totalReceived >= totalOrdered
+          ? "Ontvangen"
+          : "Deels ontvangen";
+
+      if (nextStatus !== order.status) {
+        const { error: statusError } = await supabase
+          .from("purchase_orders")
+          .update({
+            status: nextStatus,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("organization_id", organizationId)
+          .eq("id", order.id);
+
+        if (statusError) {
+          throw new ApiError(statusError.message);
+        }
+      }
     }
 
     return NextResponse.json({
