@@ -174,6 +174,7 @@ export function AiAssetLibraryOverviewClient() {
         }
 
         const normalized = body
+          .filter((row) => row?.assetStatus !== "REJECTED")
           .map(normalizeAsset)
           .filter(
             (

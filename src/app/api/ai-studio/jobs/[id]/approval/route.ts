@@ -17,6 +17,8 @@ type ApiContext = {
 
 type ApprovalRequest = {
   approved?: boolean;
+  /** Alleen samen met approved: false; voor modelfoto's. */
+  rejected?: boolean;
   makePrimary?: boolean;
 };
 
@@ -556,6 +558,12 @@ export async function PATCH(
       });
     }
 
+    const rejected = body.rejected === true;
+
+    if (rejected && asset.job_type !== "MODEL_SHOT") {
+      throw new ApiError("Alleen modelfoto's kunnen worden afgekeurd.");
+    }
+
     if (asset.job_type === "MODEL_SHOT") {
       await removeModelShotFromMediaCenter(
         supabase,
@@ -570,7 +578,7 @@ export async function PATCH(
       await supabase
         .from("ai_studio_jobs")
         .update({
-          asset_status: "CONCEPT",
+          asset_status: rejected ? "REJECTED" : "CONCEPT",
           approved_at: null,
           approved_by: null,
           is_primary: false,
@@ -580,6 +588,14 @@ export async function PATCH(
         .eq("id", jobId)
         .select("*")
         .single();
+
+    // 23514: de database kent de status "afgekeurd" nog niet.
+    if (rejected && updateError?.code === "23514") {
+      throw new ApiError(
+        "Afkeuren werkt pas na de databasewijziging 202612230002_ai_studio_rejected_photos.sql. Voer die uit in de Supabase SQL Editor.",
+        503,
+      );
+    }
 
     if (updateError || !updatedJob) {
       throw new ApiError(

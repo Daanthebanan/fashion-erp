@@ -27,6 +27,31 @@ export const MODEL_SHOT_POSES: {
   },
 ];
 
+const MODEL_EXPRESSIONS = [
+  "calm and self-assured, mouth closed, with a soft look into the camera",
+  "a subtle, warm smile with closed lips",
+  "relaxed and thoughtful, looking just past the camera, mouth closed",
+  "a light, spontaneous smile that just shows some teeth, relaxed eyes",
+  "neutral and confident fashion-editorial look, relaxed lips",
+  "friendly and at ease, a hint of a smile, head tilted very slightly",
+];
+
+/**
+ * Kiest per fotoshoot en pose een andere uitdrukking, zodat een model niet op
+ * elke foto dezelfde lach van de voorbeeldfoto krijgt.
+ */
+export function modelExpression(shootId: string, pose: string) {
+  let hash = 0;
+  for (const character of shootId) {
+    hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
+  }
+  const poseIndex = Math.max(
+    0,
+    MODEL_SHOT_POSES.findIndex((item) => item.value === pose),
+  );
+  return MODEL_EXPRESSIONS[(hash + poseIndex) % MODEL_EXPRESSIONS.length];
+}
+
 export const MODEL_SHOT_LOCATIONS: {
   value: string;
   label: string;

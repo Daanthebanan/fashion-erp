@@ -475,3 +475,117 @@
   border-color: var(--primary);
   color: var(--primary);
 }
+
+.framePicker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.frameGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+}
+
+.frameGrid label {
+  position: relative;
+  overflow: hidden;
+  border: 2px solid var(--border);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.frameGrid label.frameChosen {
+  border-color: var(--primary);
+}
+
+.frameGrid label:focus-within {
+  outline: 2px solid var(--primary);
+}
+
+.frameGrid img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  object-fit: contain;
+}
+
+.frameGrid input {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  width: 18px;
+  height: 18px;
+}
+
+.zoomButton {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: zoom-in;
+}
+
+.zoomButton:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.viewer {
+  width: min(1100px, 96vw);
+  max-width: none;
+  height: 94vh;
+  max-height: none;
+  margin: auto;
+  border: 0;
+  border-radius: 6px;
+  background: var(--surface);
+  padding: 0;
+  color: var(--text-primary);
+}
+
+.viewer[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.viewer::backdrop {
+  background: rgba(10, 20, 35, 0.7);
+}
+
+.viewerBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+  padding: 10px 14px;
+  font-size: 13px;
+}
+
+.viewerButtons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.viewerArea {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  background: #eef1f4;
+}
+
+.viewerArea img {
+  display: block;
+  width: auto;
+  max-width: none;
+  flex-shrink: 0;
+  margin: auto;
+}

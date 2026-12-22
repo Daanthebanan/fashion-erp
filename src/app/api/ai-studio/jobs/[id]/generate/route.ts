@@ -4,6 +4,7 @@ import { listModelPhotoPaths } from "@/lib/ai-studio/server";
 import {
   MODEL_SHOT_LOCATIONS,
   MODEL_SHOT_POSES,
+  modelExpression,
   packshotSide,
   parseOutfitArticles,
 } from "@/lib/ai-studio/model-studio";
@@ -200,6 +201,21 @@ function createModelShotPrompt({
     imageIndex += 1;
   }
 
+  if (modelPhotoCount > 0) {
+    imageGuide.push(
+      `${
+        modelPhotoCount === 1
+          ? `Image ${imageIndex}: the reference photo of ${modelName}.`
+          : `Images ${imageIndex} to ${imageIndex + modelPhotoCount - 1}: reference photos of one and the same person, ${modelName}, from different angles. Combine them to get the likeness right.`
+      } Use exactly this same person: same face, facial features, hair colour and style, skin tone, age and body type. Only use these reference photos for the identity of the person, not for clothing, sunglasses, jewellery, background, pose or facial expression. Do not change the face shape, eyes, nose, mouth, jawline or proportions in any way; the person must be immediately recognisable.${
+        hasPreviousVersion
+          ? " If the face in the previous version differs from these reference photos, correct it to match them."
+          : ""
+      }`,
+    );
+    imageIndex += modelPhotoCount;
+  }
+
   for (const packshot of packshots) {
     const side =
       packshotSide(packshot.pose) === "BACK" ? "BACK" : "FRONT";
@@ -207,16 +223,6 @@ function createModelShotPrompt({
       `Image ${imageIndex}: product packshot showing the ${side} of garment ${asString(packshot.article_code)} ${asString(packshot.article_name)}, which the model must wear.`,
     );
     imageIndex += 1;
-  }
-
-  if (modelPhotoCount > 0) {
-    imageGuide.push(
-      `${
-        modelPhotoCount === 1
-          ? `Image ${imageIndex}: the reference photo of ${modelName}.`
-          : `Images ${imageIndex} to ${imageIndex + modelPhotoCount - 1}: reference photos of one and the same person, ${modelName}, from different angles. Combine them to get the likeness right.`
-      } Use exactly this same person: same face, facial features, hair colour and style, skin tone, age and body type. Only use these reference photos for the person, not for clothing or background.`,
-    );
   }
 
   return [
@@ -236,6 +242,14 @@ function createModelShotPrompt({
     "If the outfit has no top or no bottom, add simple plain neutral basics that do not draw attention. Use simple neutral shoes that fit the outfit.",
     pose?.prompt ?? "Full-body front view with a natural, relaxed pose.",
     "Show the full body from head to feet, with the complete outfit clearly visible and in sharp focus.",
+    hasPreviousVersion
+      ? "Keep the facial expression of the previous version unless the feedback asks for something else."
+      : pose?.value === "BACK"
+        ? ""
+        : `Facial expression: ${modelExpression(
+            asString(row.shoot_id) || asString(row.id),
+            asString(row.pose),
+          )}. Do not copy the smile or expression from the reference photos. It must look like a real, unposed moment: relaxed face, fresh and rested, natural skin texture without a plastic look. Do not make the person look older, more tired or heavier than in the reference photos, and do not emphasize wrinkles or skin redness. No bracelets, watch or other eye-catching jewellery. An additional user instruction about the expression takes priority.`,
     location
       ? `Setting: ${location.prompt}`
       : "Setting: as described in the additional instruction below.",
@@ -327,6 +341,7 @@ async function prepareModelShot(
     );
   }
 
+  const packshotImages: PreparedSource[] = [];
   const usedPackshots: DatabaseRow[] = [];
   for (const id of sourceJobIds) {
     const packshot = byId.get(id);
@@ -337,7 +352,7 @@ async function prepareModelShot(
         404,
       );
     }
-    images.push(
+    packshotImages.push(
       await downloadImage(
         supabase,
         asString(packshot.result_bucket),
@@ -369,7 +384,7 @@ async function prepareModelShot(
 
   const photoPaths = (
     await listModelPhotoPaths(supabase, organizationId, modelId)
-  ).slice(0, Math.max(1, MAX_INPUT_IMAGES - images.length));
+  ).slice(0, Math.max(1, MAX_INPUT_IMAGES - images.length - packshotImages.length));
 
   if (photoPaths.length === 0 && !asString(model.description)) {
     throw new ApiError(
@@ -389,6 +404,7 @@ async function prepareModelShot(
         ),
       ),
     )),
+    ...packshotImages,
   );
 
   return {

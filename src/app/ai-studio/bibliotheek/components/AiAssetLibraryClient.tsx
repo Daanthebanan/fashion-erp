@@ -256,6 +256,7 @@ export function AiAssetLibraryClient({
 
       setJobs(
         body
+          .filter((row) => row?.assetStatus !== "REJECTED")
           .map(normalizeAsset)
           .filter(
             (

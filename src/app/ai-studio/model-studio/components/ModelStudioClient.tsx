@@ -15,7 +15,9 @@ import {
 } from "@/lib/ai-studio/model-studio";
 import base from "../../ai-studio.module.css";
 import styles from "./model-studio.module.css";
+import { PhotoViewer } from "./PhotoViewer";
 import { ShotFeedback } from "./ShotFeedback";
+import { VideoFramePicker } from "./VideoFramePicker";
 
 type StudioModel = {
   id: string;
@@ -89,6 +91,7 @@ function formatDate(value: string) {
 
 function statusLabel(job: StudioJob) {
   if (job.status === "COMPLETED") {
+    if (job.assetStatus === "REJECTED") return "Afgekeurd";
     return job.assetStatus === "APPROVED" ? "Goedgekeurd" : "Te beoordelen";
   }
   if (job.status === "PROCESSING") return "Bezig met genereren";
@@ -157,6 +160,10 @@ export function ModelStudioClient({
   const [modelName, setModelName] = useState("");
   const [modelDescription, setModelDescription] = useState("");
   const [modelFiles, setModelFiles] = useState<File[]>([]);
+  // Filmpje waaruit beelden worden gekozen; zonder modelId voor een nieuw model.
+  const [video, setVideo] = useState<{ modelId: string; file: File } | null>(null);
+  const [showRejected, setShowRejected] = useState(false);
+  const [viewed, setViewed] = useState<{ url: string; title: string } | null>(null);
   const [lastCost, setLastCost] = useState<number | null>(null);
   const [savingModel, setSavingModel] = useState(false);
   const [modelFormOpen, setModelFormOpen] = useState(false);
@@ -256,6 +263,7 @@ export function ModelStudioClient({
     const groups = new Map<string, StudioJob[]>();
     for (const job of jobs) {
       if (job.type !== "MODEL_SHOT") continue;
+      if (job.assetStatus === "REJECTED" && !showRejected) continue;
       const key = job.shootId || job.id;
       groups.set(key, [...(groups.get(key) ?? []), job]);
     }
@@ -274,7 +282,10 @@ export function ModelStudioClient({
         ),
       }))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  }, [jobs]);
+  }, [jobs, showRejected]);
+  const rejectedCount = jobs.filter(
+    (job) => job.type === "MODEL_SHOT" && job.assetStatus === "REJECTED",
+  ).length;
 
   const modelNameById = useMemo(
     () => new Map(models.map((model) => [model.id, model.name])),
@@ -365,15 +376,17 @@ export function ModelStudioClient({
   }
 
   async function addPhotos(model: StudioModel, files: File[]) {
-    if (files.length === 0) return;
+    if (files.length === 0) return false;
     setSavingModel(true);
     setError("");
     setMessage("");
     try {
       await uploadPhotos(model, files);
       setMessage(`Foto's toegevoegd aan ${model.name}.`);
+      return true;
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Uploaden is mislukt.");
+      return false;
     } finally {
       setSavingModel(false);
     }
@@ -534,7 +547,11 @@ export function ModelStudioClient({
     }
   }
 
-  async function setApproval(job: StudioJob, approved: boolean) {
+  async function setApproval(
+    job: StudioJob,
+    assetStatus: "APPROVED" | "CONCEPT" | "REJECTED",
+  ) {
+    const approved = assetStatus === "APPROVED";
     setApprovingId(job.id);
     setError("");
     setMessage("");
@@ -544,7 +561,11 @@ export function ModelStudioClient({
         {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ approved, makePrimary: false }),
+          body: JSON.stringify({
+            approved,
+            rejected: assetStatus === "REJECTED",
+            makePrimary: false,
+          }),
         },
       );
       const body = (await response.json().catch(() => null)) as unknown;
@@ -552,7 +573,7 @@ export function ModelStudioClient({
       setJobs((current) =>
         current.map((item) =>
           item.id === job.id
-            ? { ...item, assetStatus: approved ? "APPROVED" : "CONCEPT" }
+            ? { ...item, assetStatus }
             : item,
         ),
       );
@@ -560,10 +581,36 @@ export function ModelStudioClient({
       setMessage(
         approved
           ? `Modelfoto (${poseLabel(job.pose).toLocaleLowerCase("nl-NL")}) goedgekeurd en toegevoegd aan het Media Center van ${articles || job.articleCode}.`
-          : "Goedkeuring ingetrokken; de foto is uit het Media Center gehaald.",
+          : assetStatus === "REJECTED"
+            ? "Foto afgekeurd. Onder Fotoshoots kun je afgekeurde foto's tonen en terugzetten."
+            : job.assetStatus === "REJECTED"
+              ? "De foto is teruggezet en kan weer worden beoordeeld."
+              : "Goedkeuring ingetrokken; de foto is uit het Media Center gehaald.",
       );
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Bijwerken is mislukt.");
+    } finally {
+      setApprovingId("");
+    }
+  }
+
+  async function deleteShot(job: StudioJob) {
+    if (!window.confirm("Deze foto definitief verwijderen? Dit kan niet ongedaan worden gemaakt.")) {
+      return;
+    }
+    setApprovingId(job.id);
+    setError("");
+    setMessage("");
+    try {
+      const response = await fetch(`/api/ai-studio/jobs/${encodeURIComponent(job.id)}/delete`, {
+        method: "DELETE",
+      });
+      const body = (await response.json().catch(() => null)) as unknown;
+      if (!response.ok) throw new Error(readError(body, "Verwijderen is mislukt."));
+      setJobs((current) => current.filter((item) => item.id !== job.id));
+      setMessage("De foto is verwijderd.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Verwijderen is mislukt.");
     } finally {
       setApprovingId("");
     }
@@ -867,7 +914,7 @@ export function ModelStudioClient({
             {models.length === 0 && !migrationMessage && (
               <p className={styles.hint}>Nog geen modellen vastgelegd.</p>
             )}
-            {models.map((model) => (
+            {activeModels.map((model) => (
               <div key={model.id} className={styles.modelCard}>
                 {editing?.id === model.id ? (
                   <form
@@ -976,7 +1023,35 @@ export function ModelStudioClient({
                       />
                     </label>
                   )}
+                  {model.photos.length < MAX_MODEL_PHOTOS && (
+                    <label className={styles.addPhoto}>
+                      + Filmpje
+                      <input
+                        type="file"
+                        accept="video/*"
+                        disabled={savingModel}
+                        aria-label={`Beelden uit een filmpje toevoegen aan ${model.name}`}
+                        onChange={(event) => {
+                          const file = event.target.files?.[0];
+                          event.target.value = "";
+                          if (file) setVideo({ modelId: model.id, file });
+                        }}
+                      />
+                    </label>
+                  )}
                 </div>
+                {video?.modelId === model.id && (
+                  <VideoFramePicker
+                    key={`${video.file.name}-${video.file.lastModified}`}
+                    video={video.file}
+                    maxFrames={MAX_MODEL_PHOTOS - model.photos.length}
+                    disabled={savingModel}
+                    onCancel={() => setVideo(null)}
+                    onUse={async (files) => {
+                      if (await addPhotos(model, files)) setVideo(null);
+                    }}
+                  />
+                )}
                 {model.photos.length < 3 && (
                   <span className={styles.hint}>
                     {model.photos.length === 0
@@ -1000,21 +1075,79 @@ export function ModelStudioClient({
                     required
                   />
                 </label>
-                <label className={base.field}>
+                <div className={base.field}>
                   <span className={base.fieldLabel}>
-                    Foto&apos;s (maximaal {MAX_MODEL_PHOTOS})
+                    Foto&apos;s of filmpje (maximaal {MAX_MODEL_PHOTOS} beelden)
                   </span>
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    multiple
-                    onChange={(event) => setModelFiles([...(event.target.files ?? [])])}
-                  />
+                  <div className={styles.modelPhotos}>
+                    <label className={styles.addPhoto}>
+                      + Foto&apos;s
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        multiple
+                        aria-label="Foto's voor het nieuwe model"
+                        onChange={(event) => {
+                          const files = [...(event.target.files ?? [])];
+                          event.target.value = "";
+                          setModelFiles((current) => [...current, ...files]);
+                        }}
+                      />
+                    </label>
+                    {modelFiles.length < MAX_MODEL_PHOTOS && (
+                      <label className={styles.addPhoto}>
+                        + Filmpje
+                        <input
+                          type="file"
+                          accept="video/*"
+                          aria-label="Filmpje voor het nieuwe model"
+                          onChange={(event) => {
+                            const file = event.target.files?.[0];
+                            event.target.value = "";
+                            if (file) setVideo({ modelId: "", file });
+                          }}
+                        />
+                      </label>
+                    )}
+                  </div>
+                  {modelFiles.length > 0 && (
+                    <span
+                      className={
+                        modelFiles.length > MAX_MODEL_PHOTOS ? base.fieldError : base.fieldHint
+                      }
+                    >
+                      {modelFiles.length} {modelFiles.length === 1 ? "beeld" : "beelden"} gekozen
+                      {modelFiles.length > MAX_MODEL_PHOTOS
+                        ? ` (maximaal ${MAX_MODEL_PHOTOS})`
+                        : ""}{" "}
+                      <button
+                        type="button"
+                        className={styles.renameButton}
+                        onClick={() => setModelFiles([])}
+                      >
+                        Wissen
+                      </button>
+                    </span>
+                  )}
+                  {video?.modelId === "" && (
+                    <VideoFramePicker
+                      key={`${video.file.name}-${video.file.lastModified}`}
+                      video={video.file}
+                      maxFrames={Math.max(1, MAX_MODEL_PHOTOS - modelFiles.length)}
+                      disabled={savingModel}
+                      onCancel={() => setVideo(null)}
+                      onUse={(files) => {
+                        setModelFiles((current) => [...current, ...files]);
+                        setVideo(null);
+                      }}
+                    />
+                  )}
                   <span className={base.fieldHint}>
-                    Het beste werken 3 tot 5 foto&apos;s van dezelfde persoon: gezicht van voren,
-                    gezicht van opzij, en ten voeten uit van voren en van achteren. Gebruik alleen foto&apos;s van iemand die daar toestemming voor gaf.
+                    Het beste werken 3 tot 5 beelden van dezelfde persoon: gezicht van voren,
+                    gezicht van opzij, en ten voeten uit van voren en van achteren. Gebruik alleen
+                    beelden van iemand die daar toestemming voor gaf.
                   </span>
-                </label>
+                </div>
                 <label className={base.field}>
                   <span className={base.fieldLabel}>Omschrijving</span>
                   <textarea
@@ -1029,7 +1162,11 @@ export function ModelStudioClient({
                   <button
                     type="button"
                     className={base.secondaryButton}
-                    onClick={() => setModelFormOpen(false)}
+                    onClick={() => {
+                      setModelFormOpen(false);
+                      setModelFiles([]);
+                      setVideo(null);
+                    }}
                   >
                     Annuleren
                   </button>
@@ -1068,12 +1205,25 @@ export function ModelStudioClient({
             <p className={base.cardDescription}>
               Keur een foto goed om hem in de Bibliotheek en het Media Center van elk artikel uit
               de outfit te zetten. Moet er iets anders, geef dan feedback; je krijgt een nieuwe versie ernaast.
+              Is een foto niet bruikbaar, keur hem dan af.
             </p>
           </div>
+          {rejectedCount > 0 && (
+            <button
+              type="button"
+              className={base.secondaryButton}
+              aria-pressed={showRejected}
+              onClick={() => setShowRejected((current) => !current)}
+            >
+              {showRejected ? "Verberg" : "Toon"} afgekeurde foto&apos;s ({rejectedCount})
+            </button>
+          )}
         </div>
         <div className={`${base.cardBody} ${styles.shoots}`}>
           {shoots.length === 0 && (
-            <p className={styles.hint}>Nog geen fotoshoots gemaakt.</p>
+            <p className={styles.hint}>
+              {rejectedCount > 0 ? "Alle foto's zijn afgekeurd." : "Nog geen fotoshoots gemaakt."}
+            </p>
           )}
           {shoots.map((shoot) => {
             const first = shoot.jobs[0];
@@ -1107,12 +1257,27 @@ export function ModelStudioClient({
                       generatingIds.has(job.id) ||
                       (job.status === "PROCESSING" && !stale);
                     const approved = job.assetStatus === "APPROVED";
+                    const rejected = job.assetStatus === "REJECTED";
                     return (
                       <div key={job.id} className={styles.shot}>
                         <div className={styles.shotImage}>
                           {job.resultUrl ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img src={job.resultUrl} alt={`${poseLabel(job.pose)} van ${job.articleName}`} />
+                            <button
+                              type="button"
+                              className={styles.zoomButton}
+                              aria-label={`${poseLabel(job.pose)} van ${job.articleName} groot bekijken`}
+                              onClick={() =>
+                                setViewed({
+                                  url: job.resultUrl!,
+                                  title: `${poseLabel(job.pose)} · ${outfit
+                                    .map((article) => article.name)
+                                    .join(" + ")} · v${job.versionNumber}`,
+                                })
+                              }
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={job.resultUrl} alt="" />
+                            </button>
                           ) : (
                             <span>
                               {busy ? <span className={base.spinner} /> : null}
@@ -1131,7 +1296,7 @@ export function ModelStudioClient({
                             className={`${base.status} ${
                               approved
                                 ? base.statusCompleted
-                                : job.status === "FAILED"
+                                : job.status === "FAILED" || rejected
                                   ? base.statusFailed
                                   : busy
                                     ? base.statusProcessing
@@ -1145,12 +1310,12 @@ export function ModelStudioClient({
                           <p className={base.fieldError}>{job.errorMessage}</p>
                         )}
                         <div className={styles.shotActions}>
-                          {job.status === "COMPLETED" && !approved && (
+                          {job.status === "COMPLETED" && !approved && !rejected && (
                             <button
                               type="button"
                               className={base.primaryButton}
                               disabled={approvingId === job.id}
-                              onClick={() => void setApproval(job, true)}
+                              onClick={() => void setApproval(job, "APPROVED")}
                             >
                               Goedkeuren
                             </button>
@@ -1160,10 +1325,40 @@ export function ModelStudioClient({
                               type="button"
                               className={base.secondaryButton}
                               disabled={approvingId === job.id}
-                              onClick={() => void setApproval(job, false)}
+                              onClick={() => void setApproval(job, "CONCEPT")}
                             >
                               Goedkeuring intrekken
                             </button>
+                          )}
+                          {job.status === "COMPLETED" && !rejected && (
+                            <button
+                              type="button"
+                              className={base.dangerButton}
+                              disabled={approvingId === job.id}
+                              onClick={() => void setApproval(job, "REJECTED")}
+                            >
+                              Afkeuren
+                            </button>
+                          )}
+                          {rejected && (
+                            <>
+                              <button
+                                type="button"
+                                className={base.secondaryButton}
+                                disabled={approvingId === job.id}
+                                onClick={() => void setApproval(job, "CONCEPT")}
+                              >
+                                Terugzetten
+                              </button>
+                              <button
+                                type="button"
+                                className={base.dangerButton}
+                                disabled={approvingId === job.id}
+                                onClick={() => void deleteShot(job)}
+                              >
+                                Verwijderen
+                              </button>
+                            </>
                           )}
                           {!busy && (job.status === "FAILED" || job.status === "CONCEPT" || stale) && (
                             <button
@@ -1182,7 +1377,7 @@ export function ModelStudioClient({
                               {job.status === "CONCEPT" ? "Genereren" : "Opnieuw proberen"}
                             </button>
                           )}
-                          {job.status === "COMPLETED" && (
+                          {job.status === "COMPLETED" && !rejected && (
                             <ShotFeedback
                               disabled={busy}
                               onSubmit={(comment) => requestVersion(job, comment)}
@@ -1203,6 +1398,9 @@ export function ModelStudioClient({
           })}
         </div>
       </section>
+      {viewed && (
+        <PhotoViewer url={viewed.url} title={viewed.title} onClose={() => setViewed(null)} />
+      )}
     </div>
   );
 }
