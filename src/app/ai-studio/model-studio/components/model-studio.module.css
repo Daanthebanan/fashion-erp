@@ -447,3 +447,31 @@
 .shotActions > .feedback {
   padding: 0;
 }
+
+.modelEdit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.modelHeading .modelButtons {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+}
+
+.renameButton {
+  height: 28px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  padding: 0 9px;
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.renameButton:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}

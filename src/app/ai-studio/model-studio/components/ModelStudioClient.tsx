@@ -160,6 +160,11 @@ export function ModelStudioClient({
   const [lastCost, setLastCost] = useState<number | null>(null);
   const [savingModel, setSavingModel] = useState(false);
   const [modelFormOpen, setModelFormOpen] = useState(false);
+  const [editing, setEditing] = useState<{
+    id: string;
+    name: string;
+    description: string;
+  } | null>(null);
 
   const applyStudioData = useCallback((data: StudioData) => {
     setJobs(data.jobs);
@@ -326,6 +331,34 @@ export function ModelStudioClient({
       setMessage(`Model ${saved.name} is vastgelegd.`);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Opslaan is mislukt.");
+    } finally {
+      setSavingModel(false);
+    }
+  }
+
+  async function saveModelDetails(event: React.FormEvent) {
+    event.preventDefault();
+    if (!editing) return;
+    setSavingModel(true);
+    setError("");
+    setMessage("");
+    try {
+      const response = await fetch(
+        `/api/ai-studio/models/${encodeURIComponent(editing.id)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: editing.name, description: editing.description }),
+        },
+      );
+      const body = (await response.json().catch(() => null)) as unknown;
+      if (!response.ok) throw new Error(readError(body, "Het model kon niet worden bijgewerkt."));
+      const saved = body as StudioModel;
+      replaceModel(saved);
+      setEditing(null);
+      setMessage(`Model ${saved.name} is bijgewerkt.`);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Bijwerken is mislukt.");
     } finally {
       setSavingModel(false);
     }
@@ -836,20 +869,82 @@ export function ModelStudioClient({
             )}
             {models.map((model) => (
               <div key={model.id} className={styles.modelCard}>
-                <div className={styles.modelHeading}>
-                  <div>
-                    <strong>{model.name}</strong>
-                    <span>{model.description || "Alleen foto's"}</span>
-                  </div>
-                  <button
-                    type="button"
-                    className={styles.removeButton}
-                    aria-label={`Model ${model.name} verwijderen`}
-                    onClick={() => void deleteModel(model)}
+                {editing?.id === model.id ? (
+                  <form
+                    className={styles.modelEdit}
+                    onSubmit={(event) => void saveModelDetails(event)}
                   >
-                    ×
-                  </button>
-                </div>
+                    <label className={base.field}>
+                      <span className={base.fieldLabel}>Naam</span>
+                      <input
+                        className={base.input}
+                        value={editing.name}
+                        maxLength={80}
+                        required
+                        autoFocus
+                        onChange={(event) => setEditing({ ...editing, name: event.target.value })}
+                      />
+                    </label>
+                    <label className={base.field}>
+                      <span className={base.fieldLabel}>Omschrijving (optioneel)</span>
+                      <textarea
+                        className={base.textarea}
+                        value={editing.description}
+                        maxLength={1000}
+                        onChange={(event) =>
+                          setEditing({ ...editing, description: event.target.value })
+                        }
+                      />
+                    </label>
+                    <div className={styles.formActions}>
+                      <button
+                        type="button"
+                        className={base.secondaryButton}
+                        onClick={() => setEditing(null)}
+                      >
+                        Annuleren
+                      </button>
+                      <button
+                        type="submit"
+                        className={base.primaryButton}
+                        disabled={savingModel || !editing.name.trim()}
+                      >
+                        Opslaan
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className={styles.modelHeading}>
+                    <div>
+                      <strong>{model.name}</strong>
+                      <span>{model.description || "Alleen foto's"}</span>
+                    </div>
+                    <span className={styles.modelButtons}>
+                      <button
+                        type="button"
+                        className={styles.renameButton}
+                        aria-label={`Naam van ${model.name} wijzigen`}
+                        onClick={() =>
+                          setEditing({
+                            id: model.id,
+                            name: model.name,
+                            description: model.description,
+                          })
+                        }
+                      >
+                        Naam wijzigen
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.removeButton}
+                        aria-label={`Model ${model.name} verwijderen`}
+                        onClick={() => void deleteModel(model)}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  </div>
+                )}
                 <div className={styles.modelPhotos}>
                   {model.photos.map((photo, index) => (
                     <div key={photo.name}>
