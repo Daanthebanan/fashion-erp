@@ -188,6 +188,16 @@ export async function DELETE(
     const row =
       job as unknown as DatabaseRow;
 
+    // Een modelfoto staat mogelijk in het Media Center van meerdere
+    // artikelen; haal die koppelingen weg voordat het bestand verdwijnt.
+    if (asString(row.job_type) === "MODEL_SHOT") {
+      await supabase
+        .from("media_assets")
+        .delete()
+        .eq("organization_id", organizationId)
+        .eq("ai_job_id", jobId);
+    }
+
     for (const object of collectStorageObjects(
       row,
     )) {

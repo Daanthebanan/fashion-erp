@@ -1,0 +1,449 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.state {
+  display: flex;
+  min-height: 240px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-secondary);
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.step {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.stepTitle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--text-primary);
+  font-size: 14px;
+}
+
+.stepNumber {
+  display: inline-grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--primary-light);
+  color: var(--primary);
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.hint {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.hint a {
+  color: var(--primary);
+  font-weight: 650;
+}
+
+.outfit {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.outfitItem,
+.modelRow {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface);
+  padding: 7px;
+}
+
+.outfitItem img,
+.modelRow img {
+  width: 56px;
+  height: 56px;
+  border-radius: 4px;
+  background:
+    repeating-conic-gradient(#f1f3f5 0% 25%, #fff 0% 50%) 50% / 12px 12px;
+  object-fit: cover;
+}
+
+.outfitItem img {
+  object-fit: contain;
+}
+
+.outfitItem div,
+.modelRow div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.outfitItem strong,
+.modelRow strong {
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.outfitItem span,
+.modelRow span {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.removeButton {
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 16px;
+  line-height: 1;
+}
+
+.removeButton:hover {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.modelChoices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.modelChoice {
+  position: relative;
+  display: flex;
+  width: 110px;
+  cursor: pointer;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  padding: 10px 8px;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 650;
+  text-align: center;
+}
+
+.modelChoice input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.modelChoice img,
+.modelChoice .modelInitial {
+  width: 64px;
+  height: 64px;
+  border-radius: 999px;
+  object-fit: cover;
+}
+
+.modelChoiceActive {
+  border-color: var(--primary);
+  background: var(--primary-light);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+
+.modelInitial {
+  display: inline-grid;
+  width: 56px;
+  height: 56px;
+  place-items: center;
+  border-radius: 4px;
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  font-size: 20px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.poseChoices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.poseChoice {
+  display: inline-flex;
+  min-height: 36px;
+  cursor: pointer;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  padding: 0 12px;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.startRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.modelList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.modelForm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+.modelForm input[type="file"] {
+  font-size: 12px;
+}
+
+.formActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.shoots {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.shoot {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 14px;
+}
+
+.shootHeader div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.shootHeader strong {
+  color: var(--text-primary);
+  font-size: 14px;
+}
+
+.shootHeader span {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.shotGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 14px;
+}
+
+.shot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shotImage {
+  display: grid;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.shotImage > span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.shotImage img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.shotMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.shotActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.shotActions > * {
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.outfitItem {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.outfitThumbs {
+  display: flex;
+  gap: 4px;
+}
+
+.poseChoice:has(input:disabled) {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.modelCard {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 10px;
+}
+
+.modelHeading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.modelHeading div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.modelHeading strong {
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.modelHeading span {
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.modelPhotos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.modelPhotos > div {
+  position: relative;
+}
+
+.modelPhotos img,
+.addPhoto {
+  display: grid;
+  width: 56px;
+  height: 72px;
+  place-items: center;
+  border-radius: 4px;
+  object-fit: cover;
+}
+
+.modelPhotos button {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--danger);
+  line-height: 1;
+}
+
+.addPhoto {
+  position: relative;
+  border: 1px dashed var(--border);
+  color: var(--primary);
+  font-size: 11px;
+  font-weight: 650;
+  text-align: center;
+}
+
+.addPhoto input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.addPhoto:focus-within {
+  outline: 2px solid var(--primary);
+}
+
+.feedback {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shotActions > .feedback {
+  padding: 0;
+}

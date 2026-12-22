@@ -118,6 +118,7 @@ export function ProductStudioClient() {
   const [presetName, setPresetName] = useState(
     "Transparante achtergrond",
   );
+  const [side, setSide] = useState("FRONT");
   const [instructions, setInstructions] =
     useState("");
 
@@ -339,6 +340,7 @@ export function ProductStudioClient() {
       const formData = new FormData();
       formData.set("articleId", articleId);
       formData.set("presetName", presetName);
+      formData.set("side", side);
       formData.set(
         "instructions",
         instructions,
@@ -525,6 +527,35 @@ export function ProductStudioClient() {
                     Transparant met lichte schaduw
                   </option>
                 </select>
+              </label>
+
+              <label className={styles.field}>
+                <span
+                  className={styles.fieldLabel}
+                >
+                  Zijde op de foto
+                </span>
+
+                <select
+                  className={styles.select}
+                  value={side}
+                  onChange={(event) => {
+                    setSide(event.target.value);
+                    setSavedJob(null);
+                  }}
+                  disabled={isSaving}
+                >
+                  <option value="FRONT">
+                    Voorkant
+                  </option>
+                  <option value="BACK">
+                    Achterkant
+                  </option>
+                </select>
+                <span className={styles.fieldHint}>
+                  Voor een modelfoto van achteren is
+                  een packshot van de achterkant nodig.
+                </span>
               </label>
 
               <label

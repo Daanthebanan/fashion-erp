@@ -8,8 +8,15 @@ import {
   useState,
 } from "react";
 import {
+  expandOutfitAssets,
   groupAiAssetsByArticle,
 } from "@/lib/media/group-ai-assets";
+import {
+  packshotSide,
+  parseOutfitArticles,
+  poseLabel,
+  type OutfitArticle,
+} from "@/lib/ai-studio/model-studio";
 import { PackshotReview } from "./PackshotReview";
 import styles from "./article-media-library.module.css";
 
@@ -36,6 +43,8 @@ type AiAssetJob = {
   approvedAt: string;
   createdAt: string;
   updatedAt: string;
+  pose: string;
+  outfitArticles: OutfitArticle[];
 };
 
 type ApprovalResponse = {
@@ -102,13 +111,17 @@ function formatDate(value: string) {
   }).format(date);
 }
 
-function jobTypeLabel(type: string) {
+function jobTypeLabel(type: string, pose = "") {
   if (type === "PRODUCT_SHOT") {
-    return "Packshot";
+    return packshotSide(pose) === "BACK"
+      ? "Packshot · achterkant"
+      : "Packshot";
   }
 
   if (type === "MODEL_SHOT") {
-    return "Modelfoto";
+    return pose
+      ? `Modelfoto · ${poseLabel(pose).toLocaleLowerCase("nl-NL")}`
+      : "Modelfoto";
   }
 
   if (type === "SOURCE_ENHANCEMENT") {
@@ -176,7 +189,17 @@ function normalizeAsset(
     approvedAt: text(row.approvedAt),
     createdAt: text(row.createdAt),
     updatedAt: text(row.updatedAt),
+    pose: text(row.pose),
+    outfitArticles: parseOutfitArticles(
+      row.outfitArticles,
+    ),
   };
+}
+
+function shootHref(asset: AiAssetJob) {
+  return `/ai-studio/model-studio?packshots=${encodeURIComponent(
+    asset.id,
+  )}`;
 }
 
 type AiAssetLibraryClientProps = {
@@ -258,10 +281,12 @@ export function AiAssetLibraryClient({
 
   const assets = useMemo(
     () =>
-      jobs.filter(
-        (job) =>
-          job.status === "COMPLETED" &&
-          Boolean(job.resultUrl),
+      expandOutfitAssets(
+        jobs.filter(
+          (job) =>
+            job.status === "COMPLETED" &&
+            Boolean(job.resultUrl),
+        ),
       ),
     [jobs],
   );
@@ -421,6 +446,62 @@ export function AiAssetLibraryClient({
       );
     } finally {
       setPendingAction(null);
+    }
+  }
+
+  async function updateSide(asset: AiAssetJob) {
+    const side =
+      packshotSide(asset.pose) === "BACK"
+        ? "FRONT"
+        : "BACK";
+
+    setError("");
+    setMessage("");
+
+    try {
+      const response = await fetch(
+        `/api/ai-studio/jobs/${encodeURIComponent(
+          asset.id,
+        )}/side`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ side }),
+        },
+      );
+      const body = (await response
+        .json()
+        .catch(() => null)) as unknown;
+
+      if (!response.ok) {
+        throw new Error(
+          readErrorMessage(
+            body,
+            "De zijde kon niet worden opgeslagen.",
+          ),
+        );
+      }
+
+      setJobs((current) =>
+        current.map((job) =>
+          job.id === asset.id
+            ? { ...job, pose: side }
+            : job,
+        ),
+      );
+      setMessage(
+        `Packshot v${asset.versionNumber} is gemarkeerd als ${
+          side === "BACK" ? "achterkant" : "voorkant"
+        }.`,
+      );
+    } catch (caughtError) {
+      setError(
+        caughtError instanceof Error
+          ? caughtError.message
+          : "De zijde kon niet worden opgeslagen.",
+      );
     }
   }
 
@@ -720,6 +801,7 @@ export function AiAssetLibraryClient({
                           <strong>
                             {jobTypeLabel(
                               primary.type,
+                              primary.pose,
                             )}
                           </strong>
                           <span>
@@ -758,6 +840,22 @@ export function AiAssetLibraryClient({
                               Download bronfoto
                             </a>
                           )}
+
+                          {primary.type ===
+                            "PRODUCT_SHOT" &&
+                            primary.assetStatus ===
+                              "APPROVED" && (
+                              <Link
+                                href={shootHref(
+                                  primary,
+                                )}
+                                className={
+                                  styles.secondaryButton
+                                }
+                              >
+                                Naar fotoshoot
+                              </Link>
+                            )}
 
                           <button
                             type="button"
@@ -836,6 +934,7 @@ export function AiAssetLibraryClient({
                               }
                               alt={`${jobTypeLabel(
                                 asset.type,
+                                asset.pose,
                               )} van ${group.articleName}`}
                               className={
                                 styles.galleryImage
@@ -861,6 +960,7 @@ export function AiAssetLibraryClient({
                             <strong>
                               {jobTypeLabel(
                                 asset.type,
+                                asset.pose,
                               )}
                             </strong>
                             <span>
@@ -899,24 +999,39 @@ export function AiAssetLibraryClient({
                                 </a>
                               )}
 
-                              <button
-                                type="button"
-                                className={
-                                  styles.secondaryButton
-                                }
-                                onClick={() =>
-                                  void updateApproval(
-                                    asset,
-                                    true,
-                                    true,
-                                  )
-                                }
-                                disabled={isPending(
-                                  asset.id,
-                                )}
-                              >
-                                Maak hoofd
-                              </button>
+                              {asset.type ===
+                                "PRODUCT_SHOT" && (
+                                <>
+                                  <button
+                                    type="button"
+                                    className={
+                                      styles.secondaryButton
+                                    }
+                                    onClick={() =>
+                                      void updateApproval(
+                                        asset,
+                                        true,
+                                        true,
+                                      )
+                                    }
+                                    disabled={isPending(
+                                      asset.id,
+                                    )}
+                                  >
+                                    Maak hoofd
+                                  </button>
+                                  <Link
+                                    href={shootHref(
+                                      asset,
+                                    )}
+                                    className={
+                                      styles.secondaryButton
+                                    }
+                                  >
+                                    Naar fotoshoot
+                                  </Link>
+                                </>
+                              )}
 
                               <button
                                 type="button"
@@ -1031,6 +1146,7 @@ export function AiAssetLibraryClient({
                                   <span>
                                     {jobTypeLabel(
                                       asset.type,
+                                      asset.pose,
                                     )}
                                     {" · "}
                                     {approved
@@ -1095,6 +1211,27 @@ export function AiAssetLibraryClient({
                                   </a>
                                 )}
 
+                                {asset.type ===
+                                  "PRODUCT_SHOT" && (
+                                  <button
+                                    type="button"
+                                    className={
+                                      styles.secondaryButton
+                                    }
+                                    onClick={() =>
+                                      void updateSide(
+                                        asset,
+                                      )
+                                    }
+                                  >
+                                    {packshotSide(
+                                      asset.pose,
+                                    ) === "BACK"
+                                      ? "Markeer als voorkant"
+                                      : "Markeer als achterkant"}
+                                  </button>
+                                )}
+
                                 {!approved && (
                                   <button
                                     type="button"
@@ -1117,7 +1254,9 @@ export function AiAssetLibraryClient({
                                   </button>
                                 )}
 
-                                {!asset.isPrimary && (
+                                {!asset.isPrimary &&
+                                  asset.type !==
+                                    "MODEL_SHOT" && (
                                   <button
                                     type="button"
                                     className={

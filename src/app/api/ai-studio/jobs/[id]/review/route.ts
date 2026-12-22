@@ -84,6 +84,9 @@ async function getContext() {
   };
 }
 
+const MODEL_FEEDBACK_START =
+  "Create a new version based on the previous generated fashion photo.";
+
 export async function POST(
   request: Request,
   context: {
@@ -168,7 +171,9 @@ export async function POST(
     const now = new Date().toISOString();
 
     const feedbackPrompt = [
-      "Create a new version based on the previous generated packshot.",
+      sourceJob.job_type === "MODEL_SHOT"
+        ? MODEL_FEEDBACK_START
+        : "Create a new version based on the previous generated packshot.",
       "Preserve every product detail that was not explicitly mentioned.",
       positivePoints.length
         ? `Keep unchanged: ${positivePoints.join(", ")}.`
@@ -179,7 +184,9 @@ export async function POST(
       comment
         ? `Additional review comment: ${comment}`
         : "",
-      "Do not redesign the garment.",
+      sourceJob.job_type === "MODEL_SHOT"
+        ? "Feedback about fit, drape, length or styling takes priority over the general fit rule above: apply it clearly but realistically. Always keep the color, material, print, neckline, closures and other construction details of the garments, and keep the same person."
+        : "Do not redesign the garment.",
       "Do not change the composition, background or lighting unless specifically requested.",
     ]
       .filter(Boolean)
@@ -197,7 +204,17 @@ export async function POST(
           job_type: sourceJob.job_type,
           status: "CONCEPT",
           preset_name: sourceJob.preset_name,
-          instructions: feedbackPrompt,
+          // Bij een modelfoto blijft de oorspronkelijke instructie (zoals een
+          // eigen locatie) gelden; de feedback komt erbij.
+          instructions:
+            sourceJob.job_type === "MODEL_SHOT" &&
+            sourceJob.instructions
+              ? // Eerdere feedback zit al in de vorige foto; opnieuw meesturen
+                // zou bijvoorbeeld "strakker" elke ronde versterken.
+                `${String(sourceJob.instructions)
+                  .split(MODEL_FEEDBACK_START)[0]
+                  .trim()}\n${feedbackPrompt}`.trim()
+              : feedbackPrompt,
           source_bucket:
             sourceJob.result_bucket ??
             sourceJob.source_bucket,
@@ -208,6 +225,16 @@ export async function POST(
           source_mime_type: "image/png",
           source_file_size: 0,
           parent_job_id: sourceJobId,
+          pose: sourceJob.pose,
+          ...(sourceJob.job_type === "MODEL_SHOT"
+            ? {
+                model_id: sourceJob.model_id,
+                shoot_id: sourceJob.shoot_id,
+                shoot_location: sourceJob.shoot_location,
+                outfit_articles: sourceJob.outfit_articles,
+                source_job_ids: sourceJob.source_job_ids,
+              }
+            : {}),
           created_by: userId,
           created_at: now,
           updated_at: now,

@@ -4,6 +4,10 @@ import {
   createMediaAssetLink,
   createAndLinkMediaAsset,
 } from "@/lib/media/server";
+import {
+  parseOutfitArticles,
+  poseLabel,
+} from "@/lib/ai-studio/model-studio";
 
 type ApiContext = {
   supabase: Awaited<ReturnType<typeof createClient>>;
@@ -224,6 +228,164 @@ async function syncPrimaryAssetToMediaCenter({
   return assetId;
 }
 
+/**
+ * Een goedgekeurde modelfoto komt in het Media Center van élk artikel uit
+ * de outfit (rol MODEL, geen hoofdafbeelding).
+ */
+async function syncModelShotToMediaCenter({
+  supabase,
+  organizationId,
+  userId,
+  job,
+}: {
+  supabase: Awaited<ReturnType<typeof createClient>>;
+  organizationId: string;
+  userId: string;
+  job: Record<string, unknown>;
+}) {
+  const jobId = asString(job.id);
+  const resultPath = asString(job.result_path);
+  const outfit = parseOutfitArticles(job.outfit_articles);
+  const articleIds = outfit.length
+    ? outfit.map((article) => article.id)
+    : [asString(job.article_id)].filter(Boolean);
+
+  if (!jobId || !resultPath || articleIds.length === 0) {
+    throw new ApiError(
+      "De modelfoto mist gegevens voor de artikelkoppeling.",
+      500,
+    );
+  }
+
+  const { data: existingAsset, error: existingError } =
+    await supabase
+      .from("media_assets")
+      .select("id")
+      .eq("organization_id", organizationId)
+      .eq("ai_job_id", jobId)
+      .maybeSingle();
+
+  if (existingError) {
+    throw new ApiError(existingError.message, 500);
+  }
+
+  let assetId = asString(existingAsset?.id);
+  const pose = poseLabel(asString(job.pose)).toLocaleLowerCase("nl-NL");
+  const codes = outfit.map((article) => article.code).join("+") ||
+    asString(job.article_code);
+
+  if (!assetId) {
+    const created = await createAndLinkMediaAsset(
+      {
+        supabase,
+        organizationId,
+        userId,
+        input: {
+          name: `${codes}-model-${pose || "foto"}-v${Number(
+            job.version_number ?? 1,
+          )}.png`,
+          description: `AI-modelfoto (${pose || "pose onbekend"}, ${asString(
+            job.preset_name,
+          )}) van ${outfit
+            .map((article) => article.name)
+            .join(" + ") || asString(job.article_name)}`,
+          kind: "IMAGE",
+          category: "MODEL",
+          origin: "AI",
+          storageBucket:
+            asString(job.result_bucket) || "ai-studio",
+          storagePath: resultPath,
+          mimeType: "image/png",
+          fileSize: 0,
+          versionNumber: Number(job.version_number ?? 1),
+          aiProvider: asString(job.provider) || null,
+          aiModel: asString(job.model) || null,
+          aiPrompt: asString(job.generation_prompt) || null,
+          aiJobId: jobId,
+        },
+      },
+      {
+        entityType: "PRODUCT",
+        entityId: articleIds[0],
+        role: "MODEL",
+        isPrimary: false,
+        sortOrder: 10,
+      },
+    );
+    assetId = created.asset.id;
+  }
+
+  for (const articleId of articleIds) {
+    await createMediaAssetLink({
+      supabase,
+      organizationId,
+      input: {
+        assetId,
+        entityType: "PRODUCT",
+        entityId: articleId,
+        role: "MODEL",
+        isPrimary: false,
+        sortOrder: 10,
+      },
+    });
+  }
+
+  const now = new Date().toISOString();
+  const { error: assetUpdateError } = await supabase
+    .from("media_assets")
+    .update({
+      status: "APPROVED",
+      approved_by: userId,
+      approved_at: now,
+      updated_at: now,
+    })
+    .eq("organization_id", organizationId)
+    .eq("id", assetId);
+
+  if (assetUpdateError) {
+    throw new ApiError(assetUpdateError.message, 500);
+  }
+
+  return assetId;
+}
+
+/** Bij intrekken verdwijnt de modelfoto weer uit het Media Center van de artikelen. */
+async function removeModelShotFromMediaCenter(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  organizationId: string,
+  jobId: string,
+) {
+  const { data: assets, error } = await supabase
+    .from("media_assets")
+    .select("id")
+    .eq("organization_id", organizationId)
+    .eq("ai_job_id", jobId);
+
+  if (error) throw new ApiError(error.message, 500);
+
+  const assetIds = (assets ?? []).map((asset) => asString(asset.id));
+  if (assetIds.length === 0) return;
+
+  const { error: linkError } = await supabase
+    .from("media_asset_links")
+    .delete()
+    .eq("organization_id", organizationId)
+    .in("asset_id", assetIds);
+
+  if (linkError) throw new ApiError(linkError.message, 500);
+
+  await supabase
+    .from("media_assets")
+    .update({
+      status: "CONCEPT",
+      approved_by: null,
+      approved_at: null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("organization_id", organizationId)
+    .in("id", assetIds);
+}
+
 export async function PATCH(
   request: Request,
   context: {
@@ -311,7 +473,10 @@ export async function PATCH(
         );
       }
 
-      const makePrimary = body.makePrimary === true;
+      const isModelShot = asset.job_type === "MODEL_SHOT";
+      // Een modelfoto is nooit de hoofdafbeelding (die blijft de packshot).
+      const makePrimary =
+        body.makePrimary === true && !isModelShot;
 
       if (makePrimary && asset.article_id) {
         const { error: clearPrimaryError } =
@@ -361,7 +526,14 @@ export async function PATCH(
 
       let mediaAssetId: string | null = null;
 
-      if (makePrimary) {
+      if (isModelShot) {
+        mediaAssetId = await syncModelShotToMediaCenter({
+          supabase,
+          organizationId,
+          userId,
+          job: updatedJob as unknown as Record<string, unknown>,
+        });
+      } else if (makePrimary) {
         mediaAssetId = await syncPrimaryAssetToMediaCenter({
           supabase,
           organizationId,
@@ -382,6 +554,14 @@ export async function PATCH(
         isPrimary: updatedJob.is_primary,
         approvedAt: updatedJob.approved_at,
       });
+    }
+
+    if (asset.job_type === "MODEL_SHOT") {
+      await removeModelShotFromMediaCenter(
+        supabase,
+        organizationId,
+        jobId,
+      );
     }
 
     const updatedAt = new Date().toISOString();

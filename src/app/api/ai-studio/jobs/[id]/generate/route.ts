@@ -1,10 +1,19 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { listModelPhotoPaths } from "@/lib/ai-studio/server";
+import {
+  MODEL_SHOT_LOCATIONS,
+  MODEL_SHOT_POSES,
+  packshotSide,
+  parseOutfitArticles,
+} from "@/lib/ai-studio/model-studio";
 
 export const runtime = "nodejs";
-export const maxDuration = 180;
+export const maxDuration = 300;
 
 const AI_STUDIO_BUCKET = "ai-studio";
+// Voorzichtige bovengrens voor het aantal invoerbeelden per bewerking.
+const MAX_INPUT_IMAGES = 16;
 const OPENAI_IMAGE_ENDPOINT =
   "https://api.openai.com/v1/images/edits";
 
@@ -30,7 +39,29 @@ type OpenAiImageResponse = {
   error?: {
     message?: string;
   };
+  usage?: {
+    output_tokens?: number;
+    input_tokens_details?: {
+      text_tokens?: number;
+      image_tokens?: number;
+    };
+  };
 };
+
+/**
+ * Werkelijke kosten in dollars volgens het verbruik dat OpenAI teruggeeft.
+ * Tarieven per miljoen tokens voor gpt-image-2.x (gecontroleerd 22-12-2026).
+ */
+function usageCost(model: string, usage: OpenAiImageResponse["usage"]) {
+  if (!usage || !model.startsWith("gpt-image-2")) return null;
+
+  return (
+    ((usage.input_tokens_details?.text_tokens ?? 0) * 5 +
+      (usage.input_tokens_details?.image_tokens ?? 0) * 8 +
+      (usage.output_tokens ?? 0) * 30) /
+    1_000_000
+  );
+}
 
 class ApiError extends Error {
   status: number;
@@ -128,6 +159,248 @@ function createPrompt(
   ]
     .filter(Boolean)
     .join("\n");
+}
+
+type ModelShotInput = {
+  images: PreparedSource[];
+  prompt: string;
+};
+
+function createModelShotPrompt({
+  row,
+  model,
+  packshots,
+  hasPreviousVersion,
+  modelPhotoCount,
+}: {
+  row: DatabaseRow;
+  model: DatabaseRow | null;
+  packshots: DatabaseRow[];
+  hasPreviousVersion: boolean;
+  modelPhotoCount: number;
+}) {
+  const outfit = parseOutfitArticles(row.outfit_articles);
+  const pose = MODEL_SHOT_POSES.find(
+    (item) => item.value === asString(row.pose),
+  );
+  const location = MODEL_SHOT_LOCATIONS.find(
+    (item) => item.value === asString(row.shoot_location),
+  );
+  const instructions = asString(row.instructions);
+  const modelName = asString(model?.name) || "the model";
+  const modelDescription = asString(model?.description);
+
+  let imageIndex = 1;
+  const imageGuide: string[] = [];
+
+  if (hasPreviousVersion) {
+    imageGuide.push(
+      `Image ${imageIndex}: the previous version of this fashion photo. Use it as the starting point and keep everything that the feedback below does not ask to change.`,
+    );
+    imageIndex += 1;
+  }
+
+  for (const packshot of packshots) {
+    const side =
+      packshotSide(packshot.pose) === "BACK" ? "BACK" : "FRONT";
+    imageGuide.push(
+      `Image ${imageIndex}: product packshot showing the ${side} of garment ${asString(packshot.article_code)} ${asString(packshot.article_name)}, which the model must wear.`,
+    );
+    imageIndex += 1;
+  }
+
+  if (modelPhotoCount > 0) {
+    imageGuide.push(
+      `${
+        modelPhotoCount === 1
+          ? `Image ${imageIndex}: the reference photo of ${modelName}.`
+          : `Images ${imageIndex} to ${imageIndex + modelPhotoCount - 1}: reference photos of one and the same person, ${modelName}, from different angles. Combine them to get the likeness right.`
+      } Use exactly this same person: same face, facial features, hair colour and style, skin tone, age and body type. Only use these reference photos for the person, not for clothing or background.`,
+    );
+  }
+
+  return [
+    "Create a premium photorealistic fashion photo for the ecommerce lookbook of the clothing brand Ophea.",
+    ...imageGuide,
+    outfit.length > 0
+      ? `The outfit: ${outfit
+          .map((article) => `${article.code} ${article.name}`)
+          .join(", ")}.`
+      : "",
+    modelDescription
+      ? `About the model ${modelName}: ${modelDescription}`
+      : "",
+    "Dress the model in exactly these garments, worn naturally together as one outfit.",
+    "Preserve the exact identity of every garment: color, material, fabric texture, knit pattern, stitching, seams, collar, cuffs, buttons, zippers, pockets, labels, logos and prints, plus the real cut, fit, sleeve length and garment length.",
+    "Do not redesign, restyle, simplify or embellish the garments and do not invent product details.",
+    "If the outfit has no top or no bottom, add simple plain neutral basics that do not draw attention. Use simple neutral shoes that fit the outfit.",
+    pose?.prompt ?? "Full-body front view with a natural, relaxed pose.",
+    "Show the full body from head to feet, with the complete outfit clearly visible and in sharp focus.",
+    location
+      ? `Setting: ${location.prompt}`
+      : "Setting: as described in the additional instruction below.",
+    "Natural, flattering professional fashion photography lighting, realistic skin and fabric, accurate garment colors.",
+    "Portrait orientation. No text, logos, watermarks, borders or collage; one single photo of one person.",
+    instructions ? `Additional user instruction: ${instructions}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+async function downloadImage(
+  supabase: ApiContext["supabase"],
+  bucket: string,
+  path: string,
+  fileName: string,
+  fallbackMimeType: string,
+): Promise<PreparedSource> {
+  const { data, error } = await supabase.storage
+    .from(bucket || AI_STUDIO_BUCKET)
+    .download(path);
+
+  if (error || !data) {
+    throw new ApiError(
+      `Afbeelding ophalen is mislukt (${fileName}): ${
+        error?.message ?? "onbekende fout"
+      }`,
+      500,
+    );
+  }
+
+  const mimeType = data.type && data.type.startsWith("image/")
+    ? data.type
+    : fallbackMimeType;
+
+  return {
+    bytes: Buffer.from(await data.arrayBuffer()),
+    fileName,
+    mimeType,
+    processedPath: null,
+    converted: false,
+  };
+}
+
+async function prepareModelShot(
+  supabase: ApiContext["supabase"],
+  organizationId: string,
+  row: DatabaseRow,
+): Promise<ModelShotInput> {
+  const sourceJobIds = Array.isArray(row.source_job_ids)
+    ? (row.source_job_ids as unknown[]).map(asString).filter(Boolean)
+    : [];
+
+  if (sourceJobIds.length === 0) {
+    throw new ApiError(
+      "Bij deze fotoshoot ontbreken de packshots van de outfit.",
+    );
+  }
+
+  const { data: packshots, error: packshotError } = await supabase
+    .from("ai_studio_jobs")
+    .select(
+      "id, article_code, article_name, pose, result_bucket, result_path",
+    )
+    .eq("organization_id", organizationId)
+    .in("id", sourceJobIds);
+
+  if (packshotError) {
+    throw new ApiError(packshotError.message, 500);
+  }
+
+  const byId = new Map(
+    (packshots ?? []).map((packshot) => [asString(packshot.id), packshot]),
+  );
+
+  const images: PreparedSource[] = [];
+
+  // Bij een nieuwe versie na een review is de vorige modelfoto de bron.
+  const previousPath = asString(row.source_path);
+  if (previousPath) {
+    images.push(
+      await downloadImage(
+        supabase,
+        asString(row.source_bucket),
+        previousPath,
+        "previous-version.png",
+        "image/png",
+      ),
+    );
+  }
+
+  const usedPackshots: DatabaseRow[] = [];
+  for (const id of sourceJobIds) {
+    const packshot = byId.get(id);
+    const resultPath = asString(packshot?.result_path);
+    if (!packshot || !resultPath) {
+      throw new ApiError(
+        "Een packshot van deze outfit bestaat niet meer.",
+        404,
+      );
+    }
+    images.push(
+      await downloadImage(
+        supabase,
+        asString(packshot.result_bucket),
+        resultPath,
+        `packshot-${asString(packshot.article_code) || id}.png`,
+        "image/png",
+      ),
+    );
+    usedPackshots.push(packshot as DatabaseRow);
+  }
+
+  let model: DatabaseRow | null = null;
+  const modelId = asString(row.model_id);
+  if (modelId) {
+    const { data } = await supabase
+      .from("ai_studio_models")
+      .select("name, description")
+      .eq("organization_id", organizationId)
+      .eq("id", modelId)
+      .maybeSingle();
+    model = (data as DatabaseRow | null) ?? null;
+  }
+
+  if (!model) {
+    throw new ApiError(
+      "Het model van deze fotoshoot bestaat niet meer. Start een nieuwe fotoshoot.",
+    );
+  }
+
+  const photoPaths = (
+    await listModelPhotoPaths(supabase, organizationId, modelId)
+  ).slice(0, Math.max(1, MAX_INPUT_IMAGES - images.length));
+
+  if (photoPaths.length === 0 && !asString(model.description)) {
+    throw new ApiError(
+      "Dit model heeft nog geen foto of omschrijving. Vul dat eerst aan in Model Studio.",
+    );
+  }
+
+  images.push(
+    ...(await Promise.all(
+      photoPaths.map((path, index) =>
+        downloadImage(
+          supabase,
+          AI_STUDIO_BUCKET,
+          path,
+          `model-reference-${index + 1}.${path.split(".").pop() ?? "jpg"}`,
+          "image/jpeg",
+        ),
+      ),
+    )),
+  );
+
+  return {
+    images,
+    prompt: createModelShotPrompt({
+      row,
+      model,
+      packshots: usedPackshots,
+      hasPreviousVersion: Boolean(previousPath),
+      modelPhotoCount: photoPaths.length,
+    }),
+  };
 }
 
 async function getApiContext(): Promise<ApiContext> {
@@ -440,15 +713,35 @@ export async function POST(
       // model ondersteunt een transparante achtergrond; getest op 21-12-2026.
       "gpt-image-2.6-sunburst";
 
-    const transparent =
-      isTransparentPreset(presetName);
+    const isModelShot =
+      asString(row.job_type) === "MODEL_SHOT";
 
-    const prompt = createPrompt(
-      presetName,
-      articleCode,
-      articleName,
-      instructions,
-    );
+    const transparent =
+      !isModelShot && isTransparentPreset(presetName);
+
+    const modelShot = isModelShot
+      ? await prepareModelShot(
+          supabase,
+          organizationId,
+          row,
+        )
+      : null;
+
+    const prompt =
+      modelShot?.prompt ??
+      createPrompt(
+        presetName,
+        articleCode,
+        articleName,
+        [
+          asString(row.pose) === "BACK"
+            ? "The source photo shows the BACK of the garment. Generate the back view."
+            : "",
+          instructions,
+        ]
+          .filter(Boolean)
+          .join(" "),
+      );
 
     const startedAt = new Date().toISOString();
 
@@ -475,35 +768,46 @@ export async function POST(
       );
     }
 
-    const preparedSource = await prepareSourceImage(
-      supabase,
-      organizationId,
-      jobId,
-      row,
+    const inputImages = modelShot
+      ? modelShot.images
+      : [
+          await prepareSourceImage(
+            supabase,
+            organizationId,
+            jobId,
+            row,
+          ),
+        ];
+    const sourceConverted = inputImages.some(
+      (image) => image.converted,
     );
-
-    const imageArrayBuffer =
-      preparedSource.bytes.buffer.slice(
-        preparedSource.bytes.byteOffset,
-        preparedSource.bytes.byteOffset +
-          preparedSource.bytes.byteLength,
-      ) as ArrayBuffer;
 
     const openAiForm = new FormData();
     openAiForm.set("model", model);
-    openAiForm.append(
-      "image[]",
-      new File(
-        [imageArrayBuffer],
-        preparedSource.fileName,
-        {
-          type: preparedSource.mimeType,
-        },
-      ),
-    );
+    for (const image of inputImages) {
+      const imageArrayBuffer = image.bytes.buffer.slice(
+        image.bytes.byteOffset,
+        image.bytes.byteOffset + image.bytes.byteLength,
+      ) as ArrayBuffer;
+
+      openAiForm.append(
+        "image[]",
+        new File([imageArrayBuffer], image.fileName, {
+          type: image.mimeType,
+        }),
+      );
+    }
     openAiForm.set("prompt", prompt);
-    openAiForm.set("size", "1024x1024");
-    openAiForm.set("quality", "medium");
+    // Modelfoto's staand (2:3) en groot genoeg voor de webshop; boven
+    // 2560x1440 pixels noemt OpenAI de resolutie experimenteel.
+    openAiForm.set(
+      "size",
+      isModelShot ? "1536x2304" : "1024x1024",
+    );
+    openAiForm.set(
+      "quality",
+      isModelShot ? "high" : "medium",
+    );
     openAiForm.set("output_format", "png");
     openAiForm.set(
       "background",
@@ -521,7 +825,7 @@ export async function POST(
           Authorization: `Bearer ${apiKey}`,
         },
         body: openAiForm,
-        signal: AbortSignal.timeout(170_000),
+        signal: AbortSignal.timeout(280_000),
       });
 
     let openAiResponse = await sendToOpenAi();
@@ -583,7 +887,7 @@ export async function POST(
       organizationId,
       "results",
       jobId,
-      `packshot-${Date.now()}.png`,
+      `${isModelShot ? "model-shot" : "packshot"}-${Date.now()}.png`,
     ].join("/");
 
     const { error: resultUploadError } =
@@ -663,7 +967,8 @@ export async function POST(
       model: asString(completedJob.model),
       sourceUrl,
       processedSourceUrl,
-      sourceConverted: preparedSource.converted,
+      sourceConverted,
+      costUsd: usageCost(model, openAiBody?.usage),
       resultUrl,
       resultPath,
       completedAt,

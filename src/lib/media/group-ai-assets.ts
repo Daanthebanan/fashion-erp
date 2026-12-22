@@ -157,3 +157,45 @@ export function groupAiAssetsByArticle<
       ),
     );
 }
+
+type OutfitAsset = GroupableAiAsset & {
+  type?: string;
+  outfitArticles?: {
+    id: string;
+    code: string;
+    name: string;
+  }[];
+};
+
+/**
+ * Een modelfoto hoort bij elk artikel uit de outfit. Zet hem daarom bij elk
+ * van die artikelen in de lijst (alleen bij het eerste artikel als
+ * hoofdafbeelding, zoals in de database).
+ */
+export function expandOutfitAssets<TAsset extends OutfitAsset>(
+  assets: TAsset[],
+): TAsset[] {
+  return assets.flatMap((asset) => {
+    const outfit = asset.outfitArticles ?? [];
+
+    if (asset.type !== "MODEL_SHOT" || outfit.length < 2) {
+      return [asset];
+    }
+
+    const ownArticleId = asText(asset.productId ?? asset.articleId);
+
+    return [
+      asset,
+      ...outfit
+        .filter((article) => article.id && article.id !== ownArticleId)
+        .map((article) => ({
+          ...asset,
+          productId: article.id,
+          articleId: article.id,
+          articleCode: article.code,
+          articleName: article.name,
+          isPrimary: false,
+        })),
+    ];
+  });
+}

@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import {
+  packshotSide,
+  parseOutfitArticles,
+} from "@/lib/ai-studio/model-studio";
 
 const AI_STUDIO_BUCKET = "ai-studio";
 const MAX_FILE_SIZE = 15 * 1024 * 1024;
@@ -100,6 +104,14 @@ function mapJob(
     approvedAt: String(row.approved_at ?? ""),
     createdAt: String(row.created_at ?? ""),
     updatedAt: String(row.updated_at ?? ""),
+    modelId: String(row.model_id ?? ""),
+    shootId: String(row.shoot_id ?? ""),
+    pose: String(row.pose ?? ""),
+    shootLocation: String(row.shoot_location ?? ""),
+    outfitArticles: parseOutfitArticles(row.outfit_articles),
+    sourceJobIds: Array.isArray(row.source_job_ids)
+      ? row.source_job_ids.map(String)
+      : [],
   };
 }
 
@@ -256,6 +268,8 @@ export async function POST(request: Request) {
       formData.get("instructions"),
     );
 
+    const side = packshotSide(asString(formData.get("side")));
+
     const fileValue = formData.get("sourceImage");
 
     if (!articleId) {
@@ -339,6 +353,7 @@ export async function POST(request: Request) {
           article_code: article.product_code ?? "",
           article_name: article.name ?? "",
           job_type: "PRODUCT_SHOT",
+          pose: side,
           status: "CONCEPT",
           preset_name: presetName,
           instructions,
