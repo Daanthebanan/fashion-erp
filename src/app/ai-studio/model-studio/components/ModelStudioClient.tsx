@@ -6,12 +6,15 @@ import {
   MAX_MODEL_PHOTOS,
   MODEL_SHOT_LOCATIONS,
   MODEL_SHOT_POSES,
+  POSE_STYLES,
   locationLabel,
   packshotSide,
   poseLabel,
+  poseStyleFromPreset,
   requiredSide,
   type ModelShotPose,
   type OutfitArticle,
+  type PoseStyle,
 } from "@/lib/ai-studio/model-studio";
 import base from "../../ai-studio.module.css";
 import styles from "./model-studio.module.css";
@@ -150,6 +153,7 @@ export function ModelStudioClient({
   const [packshotIds, setPackshotIds] = useState<string[]>(initialPackshotIds);
   const [modelId, setModelId] = useState("");
   const [poses, setPoses] = useState<ModelShotPose[]>(["FRONT", "SIDE", "BACK"]);
+  const [poseStyle, setPoseStyle] = useState<PoseStyle>("UPRIGHT");
   const [location, setLocation] = useState(MODEL_SHOT_LOCATIONS[0].value);
   const [instructions, setInstructions] = useState("");
   const [starting, setStarting] = useState(false);
@@ -490,6 +494,7 @@ export function ModelStudioClient({
           modelId: chosenModelId,
           packshotJobIds: shootPackshotIds,
           poses: chosenPoses,
+          poseStyle,
           location,
           instructions,
         }),
@@ -810,8 +815,9 @@ export function ModelStudioClient({
             <div className={styles.step}>
               <div className={styles.stepTitle}>
                 <span className={styles.stepNumber}>3</span>
-                <strong>Poses</strong>
+                <strong>Aanzicht en pose</strong>
               </div>
+              <span className={base.fieldLabel}>Aanzicht</span>
               <div className={styles.poseChoices}>
                 {MODEL_SHOT_POSES.map((pose) => (
                   <label key={pose.value} className={styles.poseChoice}>
@@ -840,6 +846,23 @@ export function ModelStudioClient({
                   <Link href="/ai-studio/bibliotheek">Bibliotheek</Link>.
                 </p>
               )}
+              <span className={base.fieldLabel}>Pose</span>
+              <div className={styles.poseChoices} role="radiogroup" aria-label="Pose">
+                {POSE_STYLES.map((style) => (
+                  <label key={style.value} className={styles.poseChoice}>
+                    <input
+                      type="radio"
+                      name="pose-style"
+                      checked={poseStyle === style.value}
+                      onChange={() => setPoseStyle(style.value)}
+                    />
+                    {style.label}
+                  </label>
+                ))}
+              </div>
+              <p className={styles.hint}>
+                {POSE_STYLES.find((style) => style.value === poseStyle)?.hint}
+              </p>
             </div>
 
             <div className={styles.step}>
@@ -1240,7 +1263,8 @@ export function ModelStudioClient({
                       {modelNameById.get(first.modelId) ?? "Verwijderd model"} ·{" "}
                       {first.shootLocation === "custom"
                         ? "Eigen locatie"
-                        : locationLabel(first.shootLocation)}{" "}
+                        : locationLabel(first.shootLocation)}
+                      {poseStyleFromPreset(first.presetName) === "FREESTYLE" ? " · Freestyle" : ""}{" "}
                       · {formatDate(shoot.createdAt)}
                     </span>
                   </div>

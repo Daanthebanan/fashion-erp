@@ -401,6 +401,7 @@
   place-items: center;
   border-radius: 4px;
   object-fit: cover;
+  object-position: top;
 }
 
 .modelPhotos button {

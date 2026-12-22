@@ -13,6 +13,7 @@ import {
   locationLabel,
   packshotSide,
   requiredSide,
+  shootPresetName,
   type OutfitArticle,
 } from "@/lib/ai-studio/model-studio";
 
@@ -31,6 +32,7 @@ export async function POST(request: Request) {
       modelId?: unknown;
       packshotJobIds?: unknown;
       poses?: unknown;
+      poseStyle?: unknown;
       location?: unknown;
       instructions?: unknown;
     } | null;
@@ -46,6 +48,8 @@ export async function POST(request: Request) {
           (body.poses as unknown[]).map(asText).includes(pose.value),
         )
       : [];
+    const poseStyle =
+      asText(body.poseStyle) === "FREESTYLE" ? "FREESTYLE" : "UPRIGHT";
     const location = asText(body.location);
     const instructions = asText(body.instructions).slice(0, 1500);
 
@@ -161,8 +165,10 @@ export async function POST(request: Request) {
     const now = new Date().toISOString();
     const first = outfit[0];
     const outfitName = outfit.map((article) => article.name).join(" + ");
-    const presetName =
-      location === "custom" ? "Eigen locatie" : locationLabel(location);
+    const presetName = shootPresetName(
+      location === "custom" ? "Eigen locatie" : locationLabel(location),
+      poseStyle,
+    );
 
     const rows = poses.map((pose) => ({
       organization_id: organizationId,

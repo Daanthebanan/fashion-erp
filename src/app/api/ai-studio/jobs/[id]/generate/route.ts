@@ -5,8 +5,10 @@ import {
   MODEL_SHOT_LOCATIONS,
   MODEL_SHOT_POSES,
   modelExpression,
+  modelPosePrompt,
   packshotSide,
   parseOutfitArticles,
+  poseStyleFromPreset,
 } from "@/lib/ai-studio/model-studio";
 
 export const runtime = "nodejs";
@@ -240,7 +242,14 @@ function createModelShotPrompt({
     "Preserve the exact identity of every garment: color, material, fabric texture, knit pattern, stitching, seams, collar, cuffs, buttons, zippers, pockets, labels, logos and prints, plus the real cut, fit, sleeve length and garment length.",
     "Do not redesign, restyle, simplify or embellish the garments and do not invent product details.",
     "If the outfit has no top or no bottom, add simple plain neutral basics that do not draw attention. Use simple neutral shoes that fit the outfit.",
-    pose?.prompt ?? "Full-body front view with a natural, relaxed pose.",
+    hasPreviousVersion
+      ? "Keep the camera view and body pose of the previous version unless the feedback asks for something else."
+      : modelPosePrompt(
+          poseStyleFromPreset(asString(row.preset_name)),
+          asString(row.shoot_location),
+          asString(row.pose),
+          asString(row.shoot_id) || asString(row.id),
+        ),
     "Show the full body from head to feet, with the complete outfit clearly visible and in sharp focus.",
     hasPreviousVersion
       ? "Keep the facial expression of the previous version unless the feedback asks for something else."
