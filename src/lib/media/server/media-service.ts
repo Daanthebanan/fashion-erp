@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { photoColorKey } from "@/lib/ai-studio/photo-color";
 import type {
   MediaAsset,
   MediaAssetInput,
@@ -84,6 +85,9 @@ function mapMediaAssetLink(
     role: row.role as MediaAssetLink["role"],
     isPrimary: Boolean(row.is_primary),
     sortOrder: Number(row.sort_order ?? 0),
+    colorId: asNullableString(row.color_id),
+    colorName: asNullableString(row.color_name),
+    isColorPrimary: Boolean(row.is_color_primary),
     createdAt: asString(row.created_at),
     updatedAt: asString(row.updated_at),
   };
@@ -157,6 +161,27 @@ export async function createMediaAssetLink({
     }
   }
 
+  const colorKey = input.color ? photoColorKey(input.color) : "";
+  const isColorPrimary = Boolean(input.isColorPrimary && colorKey);
+
+  if (isColorPrimary) {
+    const { error: clearColorError } = await supabase
+      .from("media_asset_links")
+      .update({
+        is_color_primary: false,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("organization_id", organizationId)
+      .eq("entity_type", input.entityType)
+      .eq("entity_id", input.entityId)
+      .eq("role", input.role)
+      .eq("color_key", colorKey);
+
+    if (clearColorError) {
+      throw new Error(clearColorError.message);
+    }
+  }
+
   const { data, error } = await supabase
     .from("media_asset_links")
     .upsert(
@@ -168,6 +193,13 @@ export async function createMediaAssetLink({
         role: input.role,
         is_primary: input.isPrimary ?? false,
         sort_order: input.sortOrder ?? 0,
+        ...(input.color && colorKey
+          ? {
+              color_id: input.color.id || null,
+              color_name: input.color.name || null,
+              is_color_primary: isColorPrimary,
+            }
+          : {}),
         updated_at: new Date().toISOString(),
       },
       {

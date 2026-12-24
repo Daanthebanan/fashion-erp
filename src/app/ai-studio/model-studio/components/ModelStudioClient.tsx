@@ -16,6 +16,7 @@ import {
   type OutfitArticle,
   type PoseStyle,
 } from "@/lib/ai-studio/model-studio";
+import { photoColorKey, type PhotoColor } from "@/lib/ai-studio/photo-color";
 import base from "../../ai-studio.module.css";
 import styles from "./model-studio.module.css";
 import { PhotoViewer } from "./PhotoViewer";
@@ -51,7 +52,13 @@ type StudioJob = {
   pose: string;
   shootLocation: string;
   outfitArticles: OutfitArticle[];
+  colorId: string;
+  colorName: string;
+  articleColors: Record<string, PhotoColor[]>;
 };
+
+const jobColorKey = (job: StudioJob) =>
+  photoColorKey({ id: job.colorId, name: job.colorName });
 
 function readError(body: unknown, fallback: string) {
   if (body && typeof body === "object" && "error" in body) {
@@ -232,16 +239,31 @@ export function ModelStudioClient({
     : packshotIds.length - selectedPackshots.length;
 
   // Per kledingstuk de voor- en achterkant. Is er maar één kant gekozen, dan
-  // komt de andere kant er vanzelf bij als daar een goedgekeurde packshot van is.
+  // komt de andere kant er vanzelf bij als daar een goedgekeurde packshot van is
+  // in dezelfde kleur. Zonder ingevulde kleur kan dat alleen als het artikel
+  // niet meer dan één kleur heeft; anders zou het een gok zijn.
   const outfit = [...new Set(selectedPackshots.map((job) => job.articleId))].map(
     (articleId) => {
+      const chosen = selectedPackshots.filter((job) => job.articleId === articleId);
+      const article = chosen[0];
+      const colorKey = jobColorKey(article);
+      const mayComplete =
+        colorKey !== "" || (article.articleColors?.[articleId] ?? []).length < 2;
       const pick = (side: "FRONT" | "BACK") => {
         const matches = (job: StudioJob) =>
           job.articleId === articleId && packshotSide(job.pose) === side;
-        return selectedPackshots.find(matches) ?? approvedPackshots.find(matches) ?? null;
+        return (
+          chosen.find(matches) ??
+          (mayComplete
+            ? approvedPackshots.find((job) => matches(job) && jobColorKey(job) === colorKey)
+            : undefined) ??
+          null
+        );
       };
       return {
-        article: selectedPackshots.find((job) => job.articleId === articleId)!,
+        article,
+        mixedColors: chosen.some((job) => jobColorKey(job) !== colorKey),
+        colorUnknown: colorKey === "" && !mayComplete,
         front: pick("FRONT"),
         back: pick("BACK"),
       };
@@ -260,6 +282,12 @@ export function ModelStudioClient({
       .filter((item) => !(requiredSide(pose) === "BACK" ? item.back : item.front))
       .map((item) => item.article.articleName);
   const chosenPoses = poses.filter((pose) => missingFor(pose).length === 0);
+  const mixedColors = outfit
+    .filter((item) => item.mixedColors)
+    .map((item) => item.article.articleName);
+  const unknownColors = outfit
+    .filter((item) => item.colorUnknown && !(item.front && item.back))
+    .map((item) => item.article.articleName);
   const missingFronts = missingFor("FRONT");
   const missingBacks = missingFor("BACK");
 
@@ -635,6 +663,7 @@ export function ModelStudioClient({
     !migrationMessage &&
     !starting &&
     selectedPackshots.length > 0 &&
+    mixedColors.length === 0 &&
     Boolean(chosenModelId) &&
     chosenPoses.length > 0 &&
     (location !== "custom" || instructions.trim().length > 0);
@@ -702,7 +731,10 @@ export function ModelStudioClient({
                       </span>
                       <div>
                         <strong>{article.articleName}</strong>
-                        <span>{article.articleCode}</span>
+                        <span>
+                          {article.articleCode}
+                          {article.colorName ? ` · ${article.colorName}` : ""}
+                        </span>
                         <span>
                           {front && back
                             ? "Voor- en achterkant"
@@ -746,6 +778,22 @@ export function ModelStudioClient({
                 </p>
               )}
 
+              {mixedColors.length > 0 && (
+                <p className={base.fieldError}>
+                  Van {mixedColors.join(", ")} zijn packshots in verschillende kleuren gekozen.
+                  Haal het artikel uit de outfit en kies één kleur, of vul de kleur in de
+                  Bibliotheek in.
+                </p>
+              )}
+
+              {unknownColors.length > 0 && (
+                <p className={styles.hint}>
+                  Van {unknownColors.join(", ")} is de kleur nog niet ingevuld. Vul die in de{" "}
+                  <Link href="/ai-studio/bibliotheek">Bibliotheek</Link> in, dan komt de andere
+                  kant er vanzelf bij.
+                </p>
+              )}
+
               <label className={base.field}>
                 <span className={base.fieldLabel}>Packshot toevoegen</span>
                 <select
@@ -766,6 +814,7 @@ export function ModelStudioClient({
                     .map((job) => (
                       <option key={job.id} value={job.id}>
                         {job.articleCode} · {job.articleName} · v{job.versionNumber}
+                        {job.colorName ? ` · ${job.colorName}` : ""}
                         {packshotSide(job.pose) === "BACK" ? " · achterkant" : ""}
                         {job.isPrimary ? " (hoofdafbeelding)" : ""}
                       </option>

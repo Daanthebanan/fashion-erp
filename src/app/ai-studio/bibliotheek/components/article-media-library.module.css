@@ -510,3 +510,23 @@
     height: 82px;
   }
 }
+
+.colorField {
+  display: grid;
+  gap: 4px;
+  max-width: 220px;
+  margin: 6px 0;
+  color: #66768b;
+  font-size: 12px;
+}
+
+.colorField select {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #ccd7e3;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #203550;
+  padding: 5px 8px;
+  font: inherit;
+}

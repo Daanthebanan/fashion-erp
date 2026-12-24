@@ -8,6 +8,11 @@ import {
   isMissingModelStudioSchema,
 } from "@/lib/ai-studio/server";
 import {
+  currentPhotoColor,
+  photoColorKey,
+} from "@/lib/ai-studio/photo-color";
+import { loadMasterColors } from "@/lib/ai-studio/photo-color-server";
+import {
   MODEL_SHOT_LOCATIONS,
   MODEL_SHOT_POSES,
   locationLabel,
@@ -94,9 +99,7 @@ export async function POST(request: Request) {
 
     const { data: packshots, error: packshotError } = await supabase
       .from("ai_studio_jobs")
-      .select(
-        "id, article_id, article_code, article_name, job_type, status, result_path, asset_status, pose",
-      )
+      .select("*")
       .eq("organization_id", organizationId)
       .in("id", packshotJobIds);
 
@@ -123,15 +126,29 @@ export async function POST(request: Request) {
       }
     }
 
+    const masterColors = await loadMasterColors(supabase, organizationId);
     const outfit: OutfitArticle[] = [];
     for (const row of ordered) {
       const id = asText(row!.article_id);
-      if (!outfit.some((article) => article.id === id)) {
+      const color = currentPhotoColor(row!.color_id, row!.color_name, masterColors);
+      const known = outfit.find((article) => article.id === id);
+      if (!known) {
         outfit.push({
           id,
           code: asText(row!.article_code),
           name: asText(row!.article_name),
+          colorId: color.id,
+          colorName: color.name,
         });
+      } else if (
+        photoColorKey(color) !==
+        photoColorKey({ id: known.colorId ?? "", name: known.colorName ?? "" })
+      ) {
+        throw new AiStudioApiError(
+          `De gekozen packshots van ${known.name} hebben niet dezelfde kleur (${
+            known.colorName || "geen kleur"
+          } en ${color.name || "geen kleur"}). Kies één kleur, of vul de kleur in de Bibliotheek in.`,
+        );
       }
     }
 

@@ -5,6 +5,17 @@ import {
   parseOutfitArticles,
 } from "@/lib/ai-studio/model-studio";
 import {
+  currentPhotoColor,
+  type PhotoColor,
+} from "@/lib/ai-studio/photo-color";
+import {
+  PHOTO_COLOR_MIGRATION_MESSAGE,
+  findArticleColor,
+  isMissingPhotoColorSchema,
+  loadArticleColors,
+  loadMasterColors,
+} from "@/lib/ai-studio/photo-color-server";
+import {
   jobIdFromSourcePath,
   sourceImageProblem,
 } from "@/lib/ai-studio/source-image";
@@ -56,7 +67,15 @@ function mapJob(
   row: DatabaseRow,
   sourceUrl: string | null,
   resultUrl: string | null = null,
+  masterColors: PhotoColor[] = [],
+  articleColors: Record<string, PhotoColor[]> = {},
 ) {
+  const color = currentPhotoColor(row.color_id, row.color_name, masterColors);
+  const outfitArticles = parseOutfitArticles(row.outfit_articles).map((article) => ({
+    ...article,
+    colorName: currentPhotoColor(article.colorId, article.colorName, masterColors).name,
+  }));
+
   return {
     id: String(row.id ?? ""),
     organizationId: String(row.organization_id ?? ""),
@@ -87,7 +106,16 @@ function mapJob(
     shootId: String(row.shoot_id ?? ""),
     pose: String(row.pose ?? ""),
     shootLocation: String(row.shoot_location ?? ""),
-    outfitArticles: parseOutfitArticles(row.outfit_articles),
+    outfitArticles,
+    colorId: color.id,
+    colorName: color.name,
+    isColorPrimary: Boolean(row.is_color_primary ?? false),
+    /** Keuzelijst per artikel op de foto. */
+    articleColors: Object.fromEntries(
+      [String(row.article_id ?? ""), ...outfitArticles.map((article) => article.id)]
+        .filter((id) => articleColors[id])
+        .map((id) => [id, articleColors[id]]),
+    ),
     sourceJobIds: Array.isArray(row.source_job_ids)
       ? row.source_job_ids.map(String)
       : [],
@@ -191,6 +219,17 @@ export async function GET() {
       throw new ApiError(error.message, 500);
     }
 
+    const masterColors = await loadMasterColors(supabase, organizationId);
+    const articleColors = await loadArticleColors(
+      supabase,
+      organizationId,
+      (data ?? []).flatMap((row) => [
+        String(row.article_id ?? ""),
+        ...parseOutfitArticles(row.outfit_articles).map((article) => article.id),
+      ]),
+      masterColors,
+    );
+
     const jobs = await Promise.all(
       (data ?? []).map(async (row) => {
         const sourcePath = row.source_path
@@ -217,6 +256,8 @@ export async function GET() {
           row as unknown as DatabaseRow,
           sourceUrl,
           resultUrl,
+          masterColors,
+          articleColors,
         );
       }),
     );
@@ -325,6 +366,15 @@ export async function POST(request: Request) {
       );
     }
 
+    const colorName = asString(body.color);
+    const color = colorName
+      ? await findArticleColor(supabase, organizationId, articleId, colorName)
+      : null;
+
+    if (colorName && !color) {
+      throw new ApiError(`${colorName} is geen kleur van dit artikel.`);
+    }
+
     const now = new Date().toISOString();
 
     const { data: savedJob, error: jobError } =
@@ -338,6 +388,9 @@ export async function POST(request: Request) {
           article_name: article.name ?? "",
           job_type: "PRODUCT_SHOT",
           pose: side,
+          ...(color
+            ? { color_id: color.id || null, color_name: color.name }
+            : {}),
           status: "CONCEPT",
           preset_name: presetName,
           instructions,
@@ -362,8 +415,10 @@ export async function POST(request: Request) {
         throw new ApiError("Deze bronfoto is al opgeslagen.", 409);
       }
       throw new ApiError(
-        jobError?.message ??
-          "De AI Studio-opdracht kon niet worden opgeslagen.",
+        jobError && isMissingPhotoColorSchema(jobError.message)
+          ? PHOTO_COLOR_MIGRATION_MESSAGE
+          : (jobError?.message ??
+            "De AI Studio-opdracht kon niet worden opgeslagen."),
         500,
       );
     }

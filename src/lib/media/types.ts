@@ -75,6 +75,10 @@ export type MediaAssetLink = {
   role: MediaAssetCategory;
   isPrimary: boolean;
   sortOrder: number;
+  /** Id van de stamkleur; leeg als de kleur onbekend of geen stamkleur is. */
+  colorId: string | null;
+  colorName: string | null;
+  isColorPrimary: boolean;
   createdAt: string;
   updatedAt: string;
 };
@@ -106,4 +110,8 @@ export type MediaAssetLinkInput = {
   role: MediaAssetCategory;
   isPrimary?: boolean;
   sortOrder?: number;
+  /** Weglaten laat de vastgelegde kleur ongemoeid. */
+  color?: { id: string; name: string };
+  /** Hoofdfoto van deze kleur; werkt alleen samen met color. */
+  isColorPrimary?: boolean;
 };

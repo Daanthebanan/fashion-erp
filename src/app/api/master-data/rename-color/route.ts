@@ -3,6 +3,7 @@ import {
   getCurrentOrganization,
   requireUser,
 } from "@/lib/auth/current-context";
+import { isMissingPhotoColorSchema } from "@/lib/ai-studio/photo-color-server";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -139,6 +140,19 @@ export async function POST(request: Request) {
         .eq("id", line.id);
 
       if (error) throw new Error(error.message);
+    }
+
+    // Foto's hangen aan het vaste kleur-id; hier alleen de leesbare naam.
+    for (const table of ["ai_studio_jobs", "media_asset_links"]) {
+      const { error } = await supabase
+        .from(table)
+        .update({ color_name: to })
+        .eq("organization_id", organization.id)
+        .ilike("color_name", from);
+
+      if (error && !isMissingPhotoColorSchema(error.message)) {
+        throw new Error(error.message);
+      }
     }
 
     return NextResponse.json({

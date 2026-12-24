@@ -8,6 +8,7 @@ type Props = {
   jobId: string;
   articleId: string;
   articleCode: string;
+  colorName: string;
   sourceUrl: string | null;
   resultUrl: string | null;
 };
@@ -33,6 +34,7 @@ export function GeneratedAssetActions({
   jobId,
   articleId,
   articleCode,
+  colorName,
   sourceUrl,
   resultUrl,
 }: Props) {
@@ -42,7 +44,9 @@ export function GeneratedAssetActions({
     useState(false);
   const [error, setError] = useState("");
 
-  async function approveAsPrimary() {
+  async function approve(
+    makePrimary: boolean,
+  ) {
     setIsApproving(true);
     setError("");
 
@@ -56,7 +60,8 @@ export function GeneratedAssetActions({
           },
           body: JSON.stringify({
             approved: true,
-            makePrimary: true,
+            makePrimary,
+            makeColorPrimary: !makePrimary,
           }),
         },
       );
@@ -116,16 +121,30 @@ export function GeneratedAssetActions({
       </div>
 
       {!approved ? (
-        <button
-          type="button"
-          className={styles.primaryButton}
-          onClick={approveAsPrimary}
-          disabled={isApproving}
-        >
-          {isApproving
-            ? "Goedkeuren..."
-            : "Goedkeuren als hoofdafbeelding"}
-        </button>
+        <div>
+          {colorName && (
+            <button
+              type="button"
+              className={styles.secondaryButton}
+              onClick={() => void approve(false)}
+              disabled={isApproving}
+              title="De hoofdafbeelding van het artikel blijft zoals hij is."
+            >
+              Hoofdfoto voor {colorName}
+            </button>
+          )}
+
+          <button
+            type="button"
+            className={styles.primaryButton}
+            onClick={() => void approve(true)}
+            disabled={isApproving}
+          >
+            {isApproving
+              ? "Goedkeuren..."
+              : "Goedkeuren als hoofdafbeelding"}
+          </button>
+        </div>
       ) : (
         <>
           <div className={styles.successNotice}>

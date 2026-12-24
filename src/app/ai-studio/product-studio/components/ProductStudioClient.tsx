@@ -16,6 +16,7 @@ import {
   sourceImageProblem,
   withImageType,
 } from "@/lib/ai-studio/source-image";
+import { resolveArticleColors } from "@/lib/ai-studio/photo-color";
 import { saveSourceImage } from "@/lib/ai-studio/upload-source-image";
 import { PackshotGenerator } from "./PackshotGenerator";
 
@@ -24,6 +25,7 @@ type ArticleOption = {
   code: string;
   name: string;
   status: string;
+  colors: string[];
 };
 
 type SavedAiJob = {
@@ -34,6 +36,7 @@ type SavedAiJob = {
   type: string;
   status: string;
   presetName: string;
+  colorName: string;
   instructions: string;
   sourceFileName: string;
   sourceMimeType: string;
@@ -95,6 +98,9 @@ function normalizeArticle(
     code,
     name,
     status: String(row.status ?? ""),
+    colors: resolveArticleColors(row.colors, []).map(
+      (color) => color.name,
+    ),
   };
 }
 
@@ -111,6 +117,7 @@ export function ProductStudioClient() {
     useState("");
 
   const [articleId, setArticleId] = useState("");
+  const [colorName, setColorName] = useState("");
   const [presetName, setPresetName] = useState(
     "Transparante achtergrond",
   );
@@ -225,6 +232,15 @@ export function ProductStudioClient() {
     };
   }, [sourceFile, editVersion]);
 
+  const articleColors =
+    articles.find((article) => article.id === articleId)
+      ?.colors ?? [];
+  // Bij één kleur valt er niets te kiezen.
+  const chosenColor =
+    articleColors.length === 1
+      ? articleColors[0]
+      : colorName;
+
   function resetJobState() {
     setSavedJob(null);
     setError("");
@@ -315,6 +331,11 @@ export function ProductStudioClient() {
       return;
     }
 
+    if (articleColors.length > 0 && !chosenColor) {
+      setError("Kies de kleur op de foto.");
+      return;
+    }
+
     if (!sourceFile) {
       setError("Selecteer eerst een bronfoto.");
       return;
@@ -325,6 +346,7 @@ export function ProductStudioClient() {
     try {
       const body = await saveSourceImage(sourceFile, {
         articleId,
+        color: chosenColor,
         presetName,
         side,
         instructions,
@@ -408,6 +430,7 @@ export function ProductStudioClient() {
                     setArticleId(
                       event.target.value,
                     );
+                    setColorName("");
                     resetJobState();
                   }}
                   disabled={
@@ -452,6 +475,39 @@ export function ProductStudioClient() {
                     uit STiTch geladen.
                   </span>
                 )}
+              </label>
+
+              <label className={styles.field}>
+                <span
+                  className={styles.fieldLabel}
+                >
+                  Kleur op de foto
+                </span>
+
+                <select
+                  className={styles.select}
+                  value={chosenColor}
+                  onChange={(event) => {
+                    setColorName(event.target.value);
+                    resetJobState();
+                  }}
+                  disabled={
+                    isSaving || articleColors.length < 2
+                  }
+                >
+                  <option value="">
+                    {!articleId
+                      ? "Selecteer eerst een artikel"
+                      : articleColors.length === 0
+                        ? "Dit artikel heeft geen kleuren"
+                        : "Kies een kleur"}
+                  </option>
+                  {articleColors.map((color) => (
+                    <option key={color} value={color}>
+                      {color}
+                    </option>
+                  ))}
+                </select>
               </label>
 
               <label className={styles.field}>
@@ -706,7 +762,8 @@ export function ProductStudioClient() {
                 articleName={
                   savedJob.articleName
                 }
-              />
+              colorName={savedJob.colorName}
+            />
             )}
 
             <div className={styles.formFooter}>

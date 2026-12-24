@@ -23,6 +23,7 @@ type GeneratedPackshot = {
 type PackshotGeneratorProps = {
   jobId: string;
   articleName: string;
+  colorName: string;
 };
 
 function readErrorMessage(
@@ -45,6 +46,7 @@ function readErrorMessage(
 export function PackshotGenerator({
   jobId,
   articleName,
+  colorName,
 }: PackshotGeneratorProps) {
   const [isGenerating, setIsGenerating] =
     useState(false);
@@ -198,6 +200,7 @@ export function PackshotGenerator({
             jobId={result.id}
             articleId={result.articleId}
             articleCode={result.articleCode}
+            colorName={colorName}
             sourceUrl={result.sourceUrl}
             resultUrl={result.resultUrl}
           />

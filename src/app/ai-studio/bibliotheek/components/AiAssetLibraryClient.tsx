@@ -17,6 +17,10 @@ import {
   poseLabel,
   type OutfitArticle,
 } from "@/lib/ai-studio/model-studio";
+import {
+  photoColorKey,
+  type PhotoColor,
+} from "@/lib/ai-studio/photo-color";
 import { PackshotReview } from "./PackshotReview";
 import styles from "./article-media-library.module.css";
 
@@ -45,6 +49,10 @@ type AiAssetJob = {
   updatedAt: string;
   pose: string;
   outfitArticles: OutfitArticle[];
+  colorId: string;
+  colorName: string;
+  isColorPrimary: boolean;
+  articleColors: Record<string, PhotoColor[]>;
 };
 
 type ApprovalResponse = {
@@ -56,12 +64,15 @@ type ApprovalResponse = {
   versionNumber: number;
   assetStatus: "CONCEPT" | "APPROVED";
   isPrimary: boolean;
+  isColorPrimary?: boolean;
   approvedAt: string | null;
 };
 
 type PendingActionType =
   | "approve"
   | "approve-primary"
+  | "approve-color"
+  | "color"
   | "revoke";
 
 type PendingAction = {
@@ -193,7 +204,85 @@ function normalizeAsset(
     outfitArticles: parseOutfitArticles(
       row.outfitArticles,
     ),
+    colorId: text(row.colorId),
+    colorName: text(row.colorName),
+    isColorPrimary: Boolean(row.isColorPrimary),
+    articleColors:
+      row.articleColors &&
+      typeof row.articleColors === "object"
+        ? (row.articleColors as Record<
+            string,
+            PhotoColor[]
+          >)
+        : {},
   };
+}
+
+/** Kleur van het artikel waar de foto in de lijst bij staat. */
+function assetColor(asset: AiAssetJob): PhotoColor {
+  const outfitArticle =
+    asset.type === "MODEL_SHOT"
+      ? asset.outfitArticles.find(
+          (article) => article.id === asset.articleId,
+        )
+      : undefined;
+
+  return outfitArticle
+    ? {
+        id: outfitArticle.colorId ?? "",
+        name: outfitArticle.colorName ?? "",
+      }
+    : { id: asset.colorId, name: asset.colorName };
+}
+
+function ColorSelect({
+  asset,
+  disabled,
+  onChange,
+}: {
+  asset: AiAssetJob;
+  disabled: boolean;
+  onChange: (color: string) => void;
+}) {
+  const color = assetColor(asset);
+  const options =
+    asset.articleColors[asset.articleId] ?? [];
+  const known = options.find(
+    (option) =>
+      photoColorKey(option) === photoColorKey(color),
+  );
+
+  if (options.length === 0 && !color.name) {
+    return null;
+  }
+
+  return (
+    <label className={styles.colorField}>
+      <span>
+        Kleur
+        {asset.isColorPrimary ? " · hoofdfoto" : ""}
+      </span>
+      <select
+        value={known?.name ?? color.name}
+        disabled={disabled}
+        onChange={(event) =>
+          onChange(event.target.value)
+        }
+      >
+        <option value="">Nog niet ingevuld</option>
+        {color.name && !known && (
+          <option value={color.name}>
+            {color.name} (niet meer op artikel)
+          </option>
+        )}
+        {options.map((option) => (
+          <option key={option.name} value={option.name}>
+            {option.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
 }
 
 function shootHref(asset: AiAssetJob) {
@@ -329,13 +418,29 @@ export function AiAssetLibraryClient({
     setJobs((current) =>
       current.map((job) => {
         if (
-          response.isPrimary &&
+          (response.isPrimary ||
+            response.isColorPrimary) &&
           job.articleId === response.articleId &&
+          job.type === response.type &&
           job.id !== response.id
         ) {
+          const approvedJob = current.find(
+            (item) => item.id === response.id,
+          );
+          const sameColor =
+            approvedJob !== undefined &&
+            photoColorKey(assetColor(job)) ===
+              photoColorKey(assetColor(approvedJob));
+
           return {
             ...job,
-            isPrimary: false,
+            isPrimary: response.isPrimary
+              ? false
+              : job.isPrimary,
+            isColorPrimary:
+              response.isColorPrimary && sameColor
+                ? false
+                : job.isColorPrimary,
           };
         }
 
@@ -353,6 +458,8 @@ export function AiAssetLibraryClient({
             job.assetStatus,
           isPrimary:
             response.isPrimary ?? false,
+          isColorPrimary:
+            response.isColorPrimary ?? false,
           approvedAt:
             response.approvedAt ?? "",
         };
@@ -364,9 +471,12 @@ export function AiAssetLibraryClient({
     asset: AiAssetJob,
     approved: boolean,
     makePrimary: boolean,
+    makeColorPrimary = false,
   ) {
     const action: PendingActionType =
-      approved && makePrimary
+      makeColorPrimary
+        ? "approve-color"
+        : approved && makePrimary
         ? "approve-primary"
         : approved
           ? "approve"
@@ -392,6 +502,7 @@ export function AiAssetLibraryClient({
           body: JSON.stringify({
             approved,
             makePrimary,
+            makeColorPrimary,
           }),
         },
       );
@@ -430,6 +541,10 @@ export function AiAssetLibraryClient({
         setMessage(
           `${asset.articleCode} v${asset.versionNumber} is ingesteld als hoofdafbeelding.`,
         );
+      } else if (makeColorPrimary) {
+        setMessage(
+          `${asset.articleCode} v${asset.versionNumber} is de hoofdfoto voor ${asset.colorName}. De hoofdafbeelding van het artikel is niet veranderd.`,
+        );
       } else if (approved) {
         setMessage(
           `${asset.articleCode} v${asset.versionNumber} is toegevoegd aan de galerij.`,
@@ -444,6 +559,94 @@ export function AiAssetLibraryClient({
         caughtError instanceof Error
           ? caughtError.message
           : "De afbeelding kon niet worden bijgewerkt.",
+      );
+    } finally {
+      setPendingAction(null);
+    }
+  }
+
+  async function updateColor(
+    asset: AiAssetJob,
+    color: string,
+  ) {
+    setPendingAction({
+      jobId: asset.id,
+      action: "color",
+    });
+    setError("");
+    setMessage("");
+
+    try {
+      const response = await fetch(
+        `/api/ai-studio/jobs/${encodeURIComponent(
+          asset.id,
+        )}/color`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            articleId: asset.articleId,
+            color,
+          }),
+        },
+      );
+      const body = (await response
+        .json()
+        .catch(() => null)) as unknown;
+
+      if (!response.ok) {
+        throw new Error(
+          readErrorMessage(
+            body,
+            "De kleur kon niet worden opgeslagen.",
+          ),
+        );
+      }
+
+      const saved = (body as { color: PhotoColor })
+        .color;
+
+      setJobs((current) =>
+        current.map((job) => {
+          if (job.id !== asset.id) {
+            return job;
+          }
+
+          return job.type === "MODEL_SHOT" &&
+            job.outfitArticles.length > 0
+            ? {
+                ...job,
+                outfitArticles: job.outfitArticles.map(
+                  (article) =>
+                    article.id === asset.articleId
+                      ? {
+                          ...article,
+                          colorId: saved.id,
+                          colorName: saved.name,
+                        }
+                      : article,
+                ),
+              }
+            : {
+                ...job,
+                colorId: saved.id,
+                colorName: saved.name,
+                isColorPrimary: false,
+              };
+        }),
+      );
+      setMessage(
+        saved.name
+          ? `Kleur ${saved.name} vastgelegd bij ${asset.articleCode} v${asset.versionNumber}.`
+          : `Kleur van ${asset.articleCode} v${asset.versionNumber} leeggemaakt.`,
+      );
+    } catch (caughtError) {
+      setError(
+        caughtError instanceof Error
+          ? caughtError.message
+          : "De kleur kon niet worden opgeslagen.",
       );
     } finally {
       setPendingAction(null);
@@ -811,6 +1014,18 @@ export function AiAssetLibraryClient({
                                 primary.updatedAt,
                             )}
                           </span>
+                          <ColorSelect
+                            asset={primary}
+                            disabled={isPending(
+                              primary.id,
+                            )}
+                            onChange={(color) =>
+                              void updateColor(
+                                primary,
+                                color,
+                              )
+                            }
+                          />
                         </div>
 
                         <div
@@ -970,6 +1185,18 @@ export function AiAssetLibraryClient({
                                   asset.updatedAt,
                               )}
                             </span>
+                            <ColorSelect
+                              asset={asset}
+                              disabled={isPending(
+                                asset.id,
+                              )}
+                              onChange={(color) =>
+                                void updateColor(
+                                  asset,
+                                  color,
+                                )
+                              }
+                            />
 
                             <div
                               className={
@@ -1183,11 +1410,51 @@ export function AiAssetLibraryClient({
                                 </button>
                               </div>
 
+                              <ColorSelect
+                                asset={asset}
+                                disabled={isPending(
+                                  asset.id,
+                                )}
+                                onChange={(color) =>
+                                  void updateColor(
+                                    asset,
+                                    color,
+                                  )
+                                }
+                              />
+
                               <div
                                 className={
                                   styles.actions
                                 }
                               >
+                                {asset.type ===
+                                  "PRODUCT_SHOT" &&
+                                  asset.colorName &&
+                                  !asset.isColorPrimary && (
+                                    <button
+                                      type="button"
+                                      className={
+                                        styles.secondaryButton
+                                      }
+                                      title="De hoofdafbeelding van het artikel blijft zoals hij is."
+                                      onClick={() =>
+                                        void updateApproval(
+                                          asset,
+                                          true,
+                                          false,
+                                          true,
+                                        )
+                                      }
+                                      disabled={isPending(
+                                        asset.id,
+                                      )}
+                                    >
+                                      Hoofdfoto voor{" "}
+                                      {asset.colorName}
+                                    </button>
+                                  )}
+
                                 {asset.resultUrl && (
                                   <a
                                     href={asset.resultUrl}

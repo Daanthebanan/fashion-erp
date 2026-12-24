@@ -226,6 +226,13 @@ export async function POST(
           source_file_size: 0,
           parent_job_id: sourceJobId,
           pose: sourceJob.pose,
+          // Dezelfde foto, dus dezelfde kleur.
+          ...(sourceJob.color_key
+            ? {
+                color_id: sourceJob.color_id,
+                color_name: sourceJob.color_name,
+              }
+            : {}),
           ...(sourceJob.job_type === "MODEL_SHOT"
             ? {
                 model_id: sourceJob.model_id,

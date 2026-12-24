@@ -259,6 +259,9 @@ export type OutfitArticle = {
   id: string;
   code: string;
   name: string;
+  /** Kleur van dit kledingstuk op de foto; leeg = nog niet ingevuld. */
+  colorId?: string;
+  colorName?: string;
 };
 
 export function parseOutfitArticles(value: unknown): OutfitArticle[] {
@@ -271,6 +274,8 @@ export function parseOutfitArticles(value: unknown): OutfitArticle[] {
         id: String(row.id ?? "").trim(),
         code: String(row.code ?? "").trim(),
         name: String(row.name ?? "").trim(),
+        colorId: String(row.colorId ?? "").trim(),
+        colorName: String(row.colorName ?? "").trim(),
       };
     })
     .filter((item) => item.id);
