@@ -8,14 +8,9 @@
   width: 100%;
   aspect-ratio: 4 / 5;
   overflow: hidden;
-  border: 1px solid #d8e1eb;
+  /* Geen border: het kader moet precies 4:5 zijn, net als het bestand. */
+  box-shadow: 0 0 0 1px #d8e1eb;
   border-radius: 16px;
-  background:
-    linear-gradient(
-      135deg,
-      #f4f7fa,
-      #e9eef4
-    );
   cursor: grab;
   touch-action: none;
   user-select: none;

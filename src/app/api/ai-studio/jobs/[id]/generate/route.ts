@@ -148,6 +148,9 @@ function createPrompt(
     "Do not redesign, restyle, simplify, embellish or invent product details.",
     "Remove the original background, mannequin, body form, hands, hangers, clips, supports, furniture and unrelated objects.",
     "Present one garment only, centered, upright and neatly arranged.",
+    "Show everything of the garment that is visible in the source photo, from the very top (collar, neckline, straps or waistband) to the very bottom (hem), including both sleeves. Never crop the garment.",
+    "Scale the garment to fit the canvas with clear empty space on all four sides, about 5% of the canvas; no part may touch or cross the edge. For a long garment make it smaller, do not shorten or squash it.",
+    "Plain even light grey bands along the edges of the source photo are empty padding, not part of the garment or the scene. Ignore them.",
     "Preserve the exact viewpoint and product side shown in the supplied source photo.",
     "If the source shows the back, generate the back. If it shows the front, generate the front. If it shows a side or detail view, preserve that same view.",
     "Never turn a back view into a front view and never invent product details that are not visible in the source.",
@@ -823,11 +826,12 @@ export async function POST(
       );
     }
     openAiForm.set("prompt", prompt);
+    // Packshots staand (4:5, net als de fotobewerker), zodat lange jurken passen.
     // Modelfoto's staand (2:3) en groot genoeg voor de webshop; boven
     // 2560x1440 pixels noemt OpenAI de resolutie experimenteel.
     openAiForm.set(
       "size",
-      isModelShot ? "1536x2304" : "1024x1024",
+      isModelShot ? "1536x2304" : "1024x1280",
     );
     openAiForm.set(
       "quality",

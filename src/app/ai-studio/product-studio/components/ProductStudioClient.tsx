@@ -11,6 +11,12 @@ import {
 import styles from "../../ai-studio.module.css";
 import { PhotoEditor } from "../../workspace/components/PhotoEditor";
 import type { PhotoEditorTransform } from "@/lib/media/photo-editor";
+import {
+  SOURCE_IMAGE_MAX_SIZE,
+  sourceImageProblem,
+  withImageType,
+} from "@/lib/ai-studio/source-image";
+import { saveSourceImage } from "@/lib/ai-studio/upload-source-image";
 import { PackshotGenerator } from "./PackshotGenerator";
 
 type ArticleOption = {
@@ -36,16 +42,6 @@ type SavedAiJob = {
   createdAt: string;
   updatedAt: string;
 };
-
-const MAX_FILE_SIZE = 15 * 1024 * 1024;
-
-const acceptedMimeTypes = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/heic",
-  "image/heif",
-]);
 
 function readErrorMessage(
   body: unknown,
@@ -235,28 +231,18 @@ export function ProductStudioClient() {
     setMessage("");
   }
 
-  function validateAndSetFile(file: File) {
+  function validateAndSetFile(selected: File) {
+    const file = withImageType(selected);
     resetJobState();
 
-    if (!acceptedMimeTypes.has(file.type)) {
-      setSourceFile(null);
-      setError(
-        "Gebruik een JPG-, PNG-, WebP-, HEIC- of HEIF-afbeelding.",
-      );
-      return;
-    }
+    const problem = sourceImageProblem(
+      file.size,
+      file.type,
+    );
 
-    if (file.size > MAX_FILE_SIZE) {
+    if (problem) {
       setSourceFile(null);
-      setError(
-        "De bronfoto mag maximaal 15 MB groot zijn.",
-      );
-      return;
-    }
-
-    if (file.size === 0) {
-      setSourceFile(null);
-      setError("Het gekozen bestand is leeg.");
+      setError(problem);
       return;
     }
 
@@ -300,7 +286,7 @@ export function ProductStudioClient() {
     file: File,
     _transform: PhotoEditorTransform,
   ) {
-    if (file.size > MAX_FILE_SIZE) {
+    if (file.size > SOURCE_IMAGE_MAX_SIZE) {
       throw new Error(
         "De bewerkte afbeelding is groter dan 15 MB.",
       );
@@ -337,51 +323,20 @@ export function ProductStudioClient() {
     setIsSaving(true);
 
     try {
-      const formData = new FormData();
-      formData.set("articleId", articleId);
-      formData.set("presetName", presetName);
-      formData.set("side", side);
-      formData.set(
-        "instructions",
+      const body = await saveSourceImage(sourceFile, {
+        articleId,
+        presetName,
+        side,
         instructions,
-      );
-      formData.set("sourceImage", sourceFile);
+      });
 
-      const response = await fetch(
-        "/api/ai-studio/jobs",
-        {
-          method: "POST",
-          body: formData,
-        },
-      );
-
-      const body = (await response
-        .json()
-        .catch(() => null)) as
-        | SavedAiJob
-        | { error?: string }
-        | null;
-
-      if (!response.ok) {
-        throw new Error(
-          readErrorMessage(
-            body,
-            "De bronfoto kon niet worden opgeslagen.",
-          ),
-        );
-      }
-
-      if (
-        !body ||
-        typeof body !== "object" ||
-        !("id" in body)
-      ) {
+      if (!("id" in body)) {
         throw new Error(
           "De opgeslagen AI Studio-opdracht heeft een ongeldig formaat.",
         );
       }
 
-      const job = body as SavedAiJob;
+      const job = body as unknown as SavedAiJob;
 
       setSavedJob(job);
       setMessage(

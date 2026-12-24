@@ -12,8 +12,11 @@ import {
   createEditedFile,
   DEFAULT_PHOTO_EDITOR_TRANSFORM,
   exportEditedImage,
-  getCoverScale,
+  getFitScale,
   normalizeRotation,
+  PHOTO_EDITOR_MAX_ZOOM,
+  PHOTO_EDITOR_OUTPUT,
+  PHOTO_EDITOR_PADDING_COLOR,
   type PhotoEditorTransform,
 } from "@/lib/media/photo-editor";
 import styles from "./photo-editor.module.css";
@@ -104,7 +107,7 @@ export function PhotoEditor({
     };
   }, []);
 
-  const coverScale = useMemo(() => {
+  const fitScale = useMemo(() => {
     if (
       imageSize.width <= 0 ||
       imageSize.height <= 0 ||
@@ -114,7 +117,7 @@ export function PhotoEditor({
       return 1;
     }
 
-    return getCoverScale(
+    return getFitScale(
       imageSize.width,
       imageSize.height,
       frameSize.width,
@@ -132,7 +135,7 @@ export function PhotoEditor({
   const renderedTransform = useMemo(
     () => {
       const scale =
-        coverScale * transform.zoom;
+        fitScale * transform.zoom;
 
       return [
         "translate(-50%, -50%)",
@@ -142,7 +145,7 @@ export function PhotoEditor({
       ].join(" ");
     },
     [
-      coverScale,
+      fitScale,
       transform.offsetX,
       transform.offsetY,
       transform.rotation,
@@ -200,7 +203,7 @@ export function PhotoEditor({
         ...current,
         zoom: Math.max(
           1,
-          Math.min(3, value),
+          Math.min(PHOTO_EDITOR_MAX_ZOOM, value),
         ),
       }),
     );
@@ -303,23 +306,24 @@ export function PhotoEditor({
        */
       const blob = await exportEditedImage({
         image,
-        frameWidth: 1600,
-        frameHeight: 2000,
+        frameWidth: PHOTO_EDITOR_OUTPUT.width,
+        frameHeight: PHOTO_EDITOR_OUTPUT.height,
         transform: {
           ...transform,
           offsetX:
             frameSize.width > 0
               ? transform.offsetX *
-                (1600 / frameSize.width)
+                (PHOTO_EDITOR_OUTPUT.width / frameSize.width)
               : 0,
           offsetY:
             frameSize.height > 0
               ? transform.offsetY *
-                (2000 / frameSize.height)
+                (PHOTO_EDITOR_OUTPUT.height / frameSize.height)
               : 0,
         },
         mimeType: "image/png",
         quality: 0.95,
+        background: PHOTO_EDITOR_PADDING_COLOR,
       });
 
       const file = createEditedFile(
@@ -348,6 +352,7 @@ export function PhotoEditor({
             ? styles.frameDragging
             : ""
         }`}
+        style={{ background: PHOTO_EDITOR_PADDING_COLOR }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={stopDragging}
@@ -374,13 +379,18 @@ export function PhotoEditor({
               height: image.naturalHeight,
             });
           }}
+          onError={() =>
+            setError(
+              "Deze browser kan de foto niet tonen (vaak bij HEIC). Je kunt hem wel opslaan zonder te bewerken, of Stitch openen in Safari.",
+            )
+          }
         />
 
         <div className={styles.grid} />
 
         <span className={styles.frameHint}>
-          Sleep de foto om het product centraal te
-          plaatsen
+          Je ziet de hele foto. Zoom in en sleep om
+          bij te snijden
         </span>
       </div>
 
@@ -423,7 +433,7 @@ export function PhotoEditor({
             id="photo-editor-zoom"
             type="range"
             min="1"
-            max="3"
+            max={PHOTO_EDITOR_MAX_ZOOM}
             step="0.01"
             value={transform.zoom}
             disabled={disabled || saving}

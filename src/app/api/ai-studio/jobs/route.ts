@@ -4,17 +4,12 @@ import {
   packshotSide,
   parseOutfitArticles,
 } from "@/lib/ai-studio/model-studio";
+import {
+  jobIdFromSourcePath,
+  sourceImageProblem,
+} from "@/lib/ai-studio/source-image";
 
 const AI_STUDIO_BUCKET = "ai-studio";
-const MAX_FILE_SIZE = 15 * 1024 * 1024;
-
-const allowedMimeTypes = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/heic",
-  "image/heif",
-]);
 
 type DatabaseRow = Record<string, unknown>;
 
@@ -53,23 +48,7 @@ function errorResponse(error: unknown) {
   );
 }
 
-function sanitizeFileName(fileName: string) {
-  const extension = fileName.includes(".")
-    ? `.${fileName.split(".").pop()?.toLowerCase() ?? "jpg"}`
-    : "";
-
-  const baseName = fileName
-    .replace(/\.[^/.]+$/, "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-zA-Z0-9-_]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 80);
-
-  return `${baseName || "bronfoto"}${extension}`;
-}
-
-function asString(value: FormDataEntryValue | null) {
+function asString(value: unknown) {
   return typeof value === "string" ? value.trim() : "";
 }
 
@@ -248,8 +227,14 @@ export async function GET() {
   }
 }
 
+/**
+ * Legt een opdracht vast voor een bronfoto die de browser al in de opslag
+ * heeft gezet (zie ./source-upload).
+ */
 export async function POST(request: Request) {
-  let uploadedPath: string | null = null;
+  // Pas gevuld zodra vaststaat dat dit pad bij een nieuwe upload hoort;
+  // bij een fout wordt het bestand dan weer opgeruimd.
+  let discardUpload: (() => Promise<unknown>) | null = null;
 
   try {
     const {
@@ -258,42 +243,67 @@ export async function POST(request: Request) {
       userId,
     } = await getApiContext();
 
-    const formData = await request.formData();
+    const body = (await request
+      .json()
+      .catch(() => null)) as Record<string, unknown> | null;
 
-    const articleId = asString(formData.get("articleId"));
-    const presetName =
-      asString(formData.get("presetName")) ||
-      "Transparante achtergrond";
-    const instructions = asString(
-      formData.get("instructions"),
-    );
-
-    const side = packshotSide(asString(formData.get("side")));
-
-    const fileValue = formData.get("sourceImage");
-
-    if (!articleId) {
-      throw new ApiError("Selecteer eerst een artikel.");
+    if (!body) {
+      throw new ApiError(
+        "Ververs de pagina en probeer het opnieuw; Stitch is bijgewerkt.",
+      );
     }
 
-    if (!(fileValue instanceof File)) {
+    const articleId = asString(body.articleId);
+    const presetName =
+      asString(body.presetName) ||
+      "Transparante achtergrond";
+    const instructions = asString(body.instructions);
+    const side = packshotSide(asString(body.side));
+    const sourcePath = asString(body.sourcePath);
+    const jobId = jobIdFromSourcePath(sourcePath, organizationId);
+
+    if (!jobId) {
       throw new ApiError("Selecteer eerst een bronfoto.");
     }
 
-    if (fileValue.size === 0) {
-      throw new ApiError("Het gekozen bestand is leeg.");
+    const { data: existingJob, error: existingError } =
+      await supabase
+        .from("ai_studio_jobs")
+        .select("id")
+        .eq("id", jobId)
+        .maybeSingle();
+
+    if (existingError) {
+      throw new ApiError(existingError.message, 500);
     }
 
-    if (fileValue.size > MAX_FILE_SIZE) {
+    if (existingJob) {
+      throw new ApiError("Deze bronfoto is al opgeslagen.", 409);
+    }
+
+    const bucket = supabase.storage.from(AI_STUDIO_BUCKET);
+    discardUpload = () => bucket.remove([sourcePath]);
+
+    // Grootte en type komen uit de opslag, niet uit de browser.
+    const { data: stored, error: storedError } =
+      await bucket.info(sourcePath);
+
+    if (storedError || !stored) {
       throw new ApiError(
-        "De bronfoto mag maximaal 15 MB groot zijn.",
+        "De bronfoto is niet aangekomen. Probeer het opnieuw.",
       );
     }
 
-    if (!allowedMimeTypes.has(fileValue.type)) {
-      throw new ApiError(
-        "Gebruik een JPG-, PNG-, WebP-, HEIC- of HEIF-afbeelding.",
-      );
+    const fileSize = Number(stored.size ?? 0);
+    const mimeType = asString(stored.contentType);
+    const problem = sourceImageProblem(fileSize, mimeType);
+
+    if (problem) {
+      throw new ApiError(problem);
+    }
+
+    if (!articleId) {
+      throw new ApiError("Selecteer eerst een artikel.");
     }
 
     const { data: article, error: articleError } =
@@ -315,32 +325,6 @@ export async function POST(request: Request) {
       );
     }
 
-    const jobId = crypto.randomUUID();
-    const safeFileName = sanitizeFileName(fileValue.name);
-
-    uploadedPath = [
-      organizationId,
-      "sources",
-      jobId,
-      safeFileName,
-    ].join("/");
-
-    const fileBuffer = await fileValue.arrayBuffer();
-
-    const { error: uploadError } = await supabase.storage
-      .from(AI_STUDIO_BUCKET)
-      .upload(uploadedPath, fileBuffer, {
-        contentType: fileValue.type,
-        upsert: false,
-      });
-
-    if (uploadError) {
-      throw new ApiError(
-        `Bronfoto uploaden is mislukt: ${uploadError.message}`,
-        500,
-      );
-    }
-
     const now = new Date().toISOString();
 
     const { data: savedJob, error: jobError } =
@@ -358,10 +342,12 @@ export async function POST(request: Request) {
           preset_name: presetName,
           instructions,
           source_bucket: AI_STUDIO_BUCKET,
-          source_path: uploadedPath,
-          source_file_name: fileValue.name,
-          source_mime_type: fileValue.type,
-          source_file_size: fileValue.size,
+          source_path: sourcePath,
+          source_file_name:
+            asString(body.sourceFileName).slice(0, 255) ||
+            sourcePath.split("/").pop(),
+          source_mime_type: mimeType,
+          source_file_size: fileSize,
           created_by: userId,
           created_at: now,
           updated_at: now,
@@ -370,12 +356,11 @@ export async function POST(request: Request) {
         .single();
 
     if (jobError || !savedJob) {
-      await supabase.storage
-        .from(AI_STUDIO_BUCKET)
-        .remove([uploadedPath]);
-
-      uploadedPath = null;
-
+      // 23505: een gelijktijdig verzoek legde deze foto net vast.
+      if (jobError?.code === "23505") {
+        discardUpload = null;
+        throw new ApiError("Deze bronfoto is al opgeslagen.", 409);
+      }
       throw new ApiError(
         jobError?.message ??
           "De AI Studio-opdracht kon niet worden opgeslagen.",
@@ -383,9 +368,11 @@ export async function POST(request: Request) {
       );
     }
 
+    discardUpload = null;
+
     const sourceUrl = await createSignedSourceUrl(
       supabase,
-      uploadedPath,
+      sourcePath,
     );
 
     return NextResponse.json(
@@ -396,6 +383,7 @@ export async function POST(request: Request) {
       { status: 201 },
     );
   } catch (error) {
+    await discardUpload?.().catch(() => null);
     return errorResponse(error);
   }
 }

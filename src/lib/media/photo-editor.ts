@@ -22,6 +22,14 @@ export const DEFAULT_PHOTO_EDITOR_TRANSFORM: PhotoEditorTransform = {
   offsetY: 0,
 };
 
+/** Verhouding 4:5, gelijk aan het kader in de fotobewerker. */
+export const PHOTO_EDITOR_OUTPUT = { width: 1600, height: 2000 };
+
+/** Rand rond de foto, in het voorbeeld en in het opgeslagen bestand gelijk. */
+export const PHOTO_EDITOR_PADDING_COLOR = "#eceef0";
+
+export const PHOTO_EDITOR_MAX_ZOOM = 4;
+
 export function normalizeRotation(value: number) {
   const normalized = value % 360;
   return normalized < 0
@@ -49,7 +57,8 @@ export function getRotatedImageDimensions(
   };
 }
 
-export function getCoverScale(
+/** Schaal waarbij de hele foto, ook gedraaid, in het kader past. */
+export function getFitScale(
   imageWidth: number,
   imageHeight: number,
   frameWidth: number,
@@ -62,7 +71,7 @@ export function getCoverScale(
     rotation,
   );
 
-  return Math.max(
+  return Math.min(
     frameWidth / rotated.width,
     frameHeight / rotated.height,
   );
@@ -86,7 +95,7 @@ export function clampOffset(
     options.rotation,
   );
 
-  const coverScale = getCoverScale(
+  const fitScale = getFitScale(
     options.imageWidth,
     options.imageHeight,
     options.frameWidth,
@@ -94,7 +103,7 @@ export function clampOffset(
     options.rotation,
   );
 
-  const scale = coverScale * options.zoom;
+  const scale = fitScale * options.zoom;
 
   const renderedWidth = rotated.width * scale;
   const renderedHeight = rotated.height * scale;
@@ -193,7 +202,7 @@ export async function exportEditedImage({
     );
   }
 
-  const coverScale = getCoverScale(
+  const fitScale = getFitScale(
     image.naturalWidth,
     image.naturalHeight,
     frameWidth,
@@ -201,8 +210,9 @@ export async function exportEditedImage({
     transform.rotation,
   );
 
-  const scale = coverScale * transform.zoom;
+  const scale = fitScale * transform.zoom;
 
+  context.imageSmoothingQuality = "high";
   context.save();
 
   context.translate(
