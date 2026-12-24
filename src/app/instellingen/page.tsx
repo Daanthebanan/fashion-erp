@@ -94,6 +94,13 @@ const settings = [
     href: "/instellingen/exact-online",
     label: "Sandbox actief",
   },
+  {
+    title: "Shopify",
+    description:
+      "Artikelen, prijzen, foto's en voorraad naar de webshop.",
+    href: "/instellingen/shopify",
+    label: "Fase 1",
+  },
 ];
 
 export default function SettingsPage() {
