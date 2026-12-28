@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
+import * as XLSX from "xlsx";
 import { AppIcon } from "@/components/ui/app-icon";
 import { PageHeader } from "@/components/ui/page-header";
 import {
@@ -12,7 +13,13 @@ import {
 } from "@/lib/articles";
 import { getPricingDefaults } from "@/lib/company-settings";
 import { calculatePricing } from "@/lib/pricing-engine";
-import { resolveColor } from "@/lib/master-data";
+import {
+  getBrands,
+  getCategories,
+  getCollections,
+  getProductTypes,
+  resolveColor,
+} from "@/lib/master-data";
 import { fetchSuppliers } from "@/lib/suppliers";
 import { validateImportMasterData, formatMasterDataErrors } from "@/lib/import-validation";
 import { parseCsv, parseXlsx } from "./xlsx-parser";
@@ -36,6 +43,7 @@ type PreviewRow = {
   productName: string;
   collection: string;
   garmentType: string;
+  category: string;
   color: string;
   size: string;
   supplier: string;
@@ -63,20 +71,16 @@ const fields = [
   ],
   [
     "garmentType",
-    "Artikeltype",
+    "Producttype",
     false,
-    [
-      "artikeltype",
-      "product type",
-      "garment type",
-      "type",
-      "categorie",
-      "category",
-    ],
+    ["producttype", "product type", "artikeltype", "garment type", "type"],
   ],
-  ["color", "Kleur", true, ["kleur", "color", "colour"]],
+  ["category", "Categorie", false, ["categorie", "category"]],
+  // Kleur en maat zijn optioneel: die kies je na de import per artikel.
+  // Oude bestanden met een kleur en maat per regel blijven werken.
+  ["color", "Kleur", false, ["kleur", "color", "colour"]],
   ["colorCode", "Kleurcode", false, ["kleurcode", "color code"]],
-  ["size", "Maat", true, ["maat", "size"]],
+  ["size", "Maat", false, ["maat", "size"]],
   ["supplier", "Leverancier", false, ["leverancier", "supplier"]],
   [
     "supplierSku",
@@ -174,6 +178,103 @@ function truthy(value: string) {
   return !["nee", "no", "false", "0", "inactief"].includes(norm(value));
 }
 
+type NamedItem = { name: string; code: string };
+
+function findByNameOrCode(items: NamedItem[], value: string) {
+  const needle = norm(value);
+  if (!needle) return undefined;
+
+  return items.find(
+    (item) => norm(item.name) === needle || norm(item.code) === needle,
+  );
+}
+
+const TEMPLATE_HEADERS = [
+  "Artikelnummer",
+  "Productnaam*",
+  "Merk",
+  "Collectie",
+  "Producttype",
+  "Categorie",
+  "Leverancier",
+  "Leveranciersartikelnummer",
+  "Inkoopprijs",
+  "Verkoopprijs",
+  "Markup",
+  "BTW-percentage",
+  "Actief",
+  "Omschrijving",
+  "Afbeeldings-URL",
+];
+
+/**
+ * Maakt het importsjabloon met de actuele stamgegevens als keuzelijsten,
+ * zodat producttype, categorie, collectie en merk altijd kloppen.
+ */
+function downloadTemplate() {
+  const workbook = XLSX.utils.book_new();
+
+  const articles = XLSX.utils.aoa_to_sheet([TEMPLATE_HEADERS]);
+  articles["!cols"] = TEMPLATE_HEADERS.map((header) => ({
+    wch: Math.max(14, header.length + 2),
+  }));
+  XLSX.utils.book_append_sheet(workbook, articles, "Artikelen");
+
+  const explanation = XLSX.utils.aoa_to_sheet([
+    ["STiTch artikelimport", "Vul het tabblad Artikelen in: één regel per artikel."],
+    ["Verplicht", "Alleen Productnaam."],
+    ["Kleuren en maten", "Staan niet in dit bestand. Die vink je na de import per artikel aan via Bewerken."],
+    ["Producttype", "Kies een naam of code uit het tabblad Keuzelijsten. De code van het producttype komt in het artikelnummer; vul het daarom bij voorkeur nu al in."],
+    ["Categorie", "Kies een naam uit het tabblad Keuzelijsten."],
+    ["Collectie", "Gebruik de collectiecode, bijvoorbeeld HS27."],
+    ["Artikelnummer", "Optioneel. Laat leeg om STiTch het nummer te laten maken uit collectie + producttype."],
+    ["Verkoopprijs / markup", "Vul één van beide in. Bij alleen markup berekent STiTch de verkoopprijs vanuit de inkoopprijs."],
+    ["BTW-percentage", "Bijvoorbeeld 21 of 9, zonder %-teken."],
+    ["Actief", "Ja of Nee. Leeg betekent Ja."],
+  ]);
+  explanation["!cols"] = [{ wch: 22 }, { wch: 100 }];
+  XLSX.utils.book_append_sheet(workbook, explanation, "Uitleg");
+
+  const productTypes = getProductTypes().map((item) => [item.code, item.name]);
+  const categories = getCategories()
+    .filter((item) => item.isActive)
+    .map((item) => [item.name]);
+  const collections = getCollections().map((item) => [item.code, item.name]);
+  const brands = getBrands().map((item) => [item.name]);
+  const height = Math.max(
+    productTypes.length,
+    categories.length,
+    collections.length,
+    brands.length,
+  );
+  const lists: (string | number)[][] = [
+    ["Producttype code", "Producttype", "", "Categorie", "", "Collectie code", "Collectie", "", "Merk"],
+  ];
+
+  for (let index = 0; index < height; index += 1) {
+    lists.push([
+      productTypes[index]?.[0] ?? "",
+      productTypes[index]?.[1] ?? "",
+      "",
+      categories[index]?.[0] ?? "",
+      "",
+      collections[index]?.[0] ?? "",
+      collections[index]?.[1] ?? "",
+      "",
+      brands[index]?.[0] ?? "",
+    ]);
+  }
+
+  const listSheet = XLSX.utils.aoa_to_sheet(lists);
+  listSheet["!cols"] = [
+    { wch: 16 }, { wch: 22 }, { wch: 3 }, { wch: 20 }, { wch: 3 },
+    { wch: 14 }, { wch: 26 }, { wch: 3 }, { wch: 20 },
+  ];
+  XLSX.utils.book_append_sheet(workbook, listSheet, "Keuzelijsten");
+
+  XLSX.writeFile(workbook, "STiTch-artikelimport-template.xlsx");
+}
+
 function incrementCounter(
   current: Record<string, number>,
   key: string,
@@ -186,6 +287,8 @@ function buildPreview(
   mapping: Record<string, string>,
 ): PreviewRow[] {
   const products = getStoredProducts();
+  const productTypes = getProductTypes();
+  const categories = getCategories();
 
   const usedCodes = new Set(
     products.map((product) => normalizeCode(product.code)),
@@ -210,8 +313,9 @@ function buildPreview(
     const supplier = text(row, mapping, "supplier");
     const suppliedCollection = text(row, mapping, "collection");
     const suppliedGarmentType = text(row, mapping, "garmentType");
+    const productType = findByNameOrCode(productTypes, suppliedGarmentType);
     const collection = suppliedCollection || "XXXX";
-    const garmentType = suppliedGarmentType || "XX";
+    const garmentType = productType?.name || suppliedGarmentType || "XX";
     const suppliedCode = normalizeCode(text(row, mapping, "code"));
     const ean = normalizeEan(text(row, mapping, "ean"));
 
@@ -221,9 +325,9 @@ function buildPreview(
         color,
         size,
         category: text(row, mapping, "category"),
-        productType: text(row, mapping, "garmentType"),
+        productType: suppliedGarmentType,
         supplier,
-        collection,
+        collection: suppliedCollection,
       });
 
     if (!masterDataValidation.valid) {
@@ -238,12 +342,10 @@ function buildPreview(
       errors.push("Productnaam ontbreekt.");
     }
 
-    if (!color) {
-      errors.push("Kleur ontbreekt.");
-    }
-
-    if (!size) {
-      errors.push("Maat ontbreekt.");
+    if (Boolean(color) !== Boolean(size)) {
+      errors.push(
+        "Vul kleur en maat allebei in, of laat ze allebei leeg en kies ze na de import.",
+      );
     }
 
     const numericFields = [
@@ -274,7 +376,7 @@ function buildPreview(
     } else {
       articleCode = generateArticleNumber({
         collectionCode: suppliedCollection,
-        productTypeCode: suppliedGarmentType,
+        productTypeCode: productType?.code ?? suppliedGarmentType,
         existingCodes: Array.from(usedCodes),
       });
 
@@ -287,7 +389,7 @@ function buildPreview(
     }
 
     if (!suppliedGarmentType) {
-      completions.push("Artikeltype automatisch aangevuld met XX.");
+      completions.push("Geen producttype: artikelnummer krijgt XX.");
     }
 
     if (!text(row, mapping, "brand")) {
@@ -308,6 +410,9 @@ function buildPreview(
       productName,
       collection,
       garmentType,
+      category:
+        findByNameOrCode(categories, text(row, mapping, "category"))?.name ??
+        text(row, mapping, "category"),
       color,
       size,
       supplier,
@@ -375,7 +480,7 @@ export default function ArticleImportPage() {
       }
 
       if (!text(row, mapping, "garmentType")) {
-        incrementCounter(summary, "Artikeltype → XX");
+        incrementCounter(summary, "Producttype → XX");
       }
 
       if (!text(row, mapping, "brand")) {
@@ -496,7 +601,14 @@ export default function ArticleImportPage() {
         const collection =
           text(row, mapping, "collection") || "XXXX";
         const garmentType =
-          text(row, mapping, "garmentType") || "XX";
+          findByNameOrCode(
+            getProductTypes(),
+            text(row, mapping, "garmentType"),
+          )?.name ??
+          (text(row, mapping, "garmentType") || "XX");
+        const category =
+          findByNameOrCode(getCategories(), text(row, mapping, "category"))
+            ?.name ?? text(row, mapping, "category");
         const brand =
           text(row, mapping, "brand") || "Onbekend";
         const supplier = text(row, mapping, "supplier");
@@ -504,25 +616,26 @@ export default function ArticleImportPage() {
           supplier.trim().toLowerCase(),
         );
         const importedColor = text(row, mapping, "color");
+        const size = text(row, mapping, "size");
+        const hasVariant = Boolean(importedColor && size);
+        const colorMaster = hasVariant
+          ? resolveColor(importedColor)
+          : undefined;
 
-        const colorMaster = resolveColor(importedColor);
-
-        if (!colorMaster) {
+        if (hasVariant && !colorMaster) {
           throw new Error(
             `Kleur "${importedColor}" bestaat niet in stamgegevens.`,
           );
         }
 
-        const color = colorMaster.name;
-
-        const size = text(row, mapping, "size");
+        const color = colorMaster?.name ?? "";
         const ean = normalizeEan(text(row, mapping, "ean"));
 
         const input: ProductInput = {
           code: preview.articleCode,
           name: text(row, mapping, "productName"),
           collection,
-          category: garmentType === "XX" ? "" : garmentType,
+          category,
           supplier: matchedSupplier?.companyName ?? supplier,
           supplierId: matchedSupplier?.id ?? "",
           supplierProductCode: text(row, mapping, "supplierSku"),
@@ -546,18 +659,22 @@ export default function ArticleImportPage() {
           brandMarkup: pricing.brandMarkup,
           recommendedRetailPrice: pricing.recommendedRetailPrice,
           retailerMarkup: pricing.retailerMarkup,
-          colors: [color],
-          sizes: [size],
-          importedVariants: [
-            {
-              color,
-              size,
-              stock,
-              ean: ean || undefined,
-              supplierVariantCode:
-                text(row, mapping, "supplierSku") || undefined,
-            },
-          ],
+          // Zonder kleur/maat ontstaat het artikel zonder varianten;
+          // kleuren en maten kies je daarna via Bewerken.
+          colors: hasVariant ? [color] : [],
+          sizes: hasVariant ? [size] : [],
+          importedVariants: hasVariant
+            ? [
+                {
+                  color,
+                  size,
+                  stock,
+                  ean: ean || undefined,
+                  supplierVariantCode:
+                    text(row, mapping, "supplierSku") || undefined,
+                },
+              ]
+            : [],
         };
 
         await addProduct(input);
@@ -575,7 +692,7 @@ export default function ArticleImportPage() {
           }
 
           if (!text(row, mapping, "garmentType")) {
-            incrementCounter(completions, "Artikeltype → XX");
+            incrementCounter(completions, "Producttype → XX");
           }
 
           if (!text(row, mapping, "brand")) {
@@ -709,17 +826,18 @@ export default function ArticleImportPage() {
                 aanmaken.
               </p>
               <div className={styles.requiredFields}>
-                Verplicht: productnaam, kleur en maat
+                Verplicht: productnaam. Kleuren en maten kies je na de
+                import per artikel.
               </div>
             </div>
 
-            <a
+            <button
               className={styles.downloadButton}
-              href="/templates/STiTch-artikelimport-template.xlsx"
-              download
+              type="button"
+              onClick={downloadTemplate}
             >
               Excel-sjabloon downloaden
-            </a>
+            </button>
           </section>
 
           <section className={styles.uploadCard}>
@@ -902,7 +1020,8 @@ export default function ArticleImportPage() {
                   <th>Artikelnummer</th>
                   <th>Productnaam</th>
                   <th>Collectie</th>
-                  <th>Type</th>
+                  <th>Producttype</th>
+                  <th>Categorie</th>
                   <th>Kleur</th>
                   <th>Maat</th>
                   <th>Kostprijs</th>
@@ -937,6 +1056,7 @@ export default function ArticleImportPage() {
                     <td>{row.productName || "—"}</td>
                     <td>{row.collection}</td>
                     <td>{row.garmentType}</td>
+                    <td>{row.category || "—"}</td>
                     <td>{row.color || "—"}</td>
                     <td>{row.size || "—"}</td>
                     <td>
