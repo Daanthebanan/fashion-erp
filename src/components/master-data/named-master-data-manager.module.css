@@ -6,7 +6,12 @@
   padding: 14px 16px;
 }
 
+.addRowWithGroup {
+  grid-template-columns: minmax(0, 1fr) 110px 170px auto;
+}
+
 .addRow input,
+.addRow select,
 .searchRow input {
   height: 36px;
   border: 1px solid var(--border);
@@ -87,4 +92,14 @@
   margin-left: 8px;
   color: var(--text-muted, #7a8798);
   font-weight: 500;
+}
+
+.inlineSelect {
+  height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: white;
+  padding: 0 6px;
+  color: var(--text-primary);
+  font-size: 11px;
 }

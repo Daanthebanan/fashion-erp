@@ -21,6 +21,8 @@ export type MasterDataItem = {
   active: boolean;
   sortOrder: number;
   notes: string;
+  /** Optionele indeling in Stamgegevens, bijv. de soort van een producttype. */
+  group?: string;
   createdAt: string;
   updatedAt: string;
 };
@@ -53,6 +55,7 @@ export type NamedMasterData = {
   code: string;
   name: string;
   isActive: boolean;
+  group?: string;
 };
 export type CollectionStatus = "Concept" | "Actief" | "Gearchiveerd";
 
@@ -475,7 +478,7 @@ export function updateMasterDataItem(
   entity: MasterDataEntity,
   id: string,
   changes: Partial<
-    Pick<MasterDataItem, "code" | "name" | "active" | "sortOrder" | "notes">
+    Pick<MasterDataItem, "code" | "name" | "active" | "sortOrder" | "notes" | "group">
   >,
 ) {
   const store = getMasterDataStore();

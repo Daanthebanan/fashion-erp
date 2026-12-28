@@ -5,6 +5,7 @@ import type { NamedMasterData } from "@/lib/master-data";
 import { createMasterId } from "@/lib/master-data";
 import {
   groupItemsByCode,
+  groupItemsByOption,
   type ItemGroup,
 } from "@/lib/master-data-grouping";
 import styles from "./named-master-data-manager.module.css";
@@ -19,6 +20,11 @@ type NamedMasterDataManagerProps = {
   numericCode?: boolean;
   /** Toon de lijst gegroepeerd per codereeks (eerste cijfer van de code). */
   groupByCode?: boolean;
+  /** Toon een keuze "Soort" en groepeer de lijst op die soort. */
+  groupOptions?: string[];
+  groupLabel?: string;
+  /** Code is na toevoegen niet meer te wijzigen (bijv. omdat die in het artikelnummer zit). */
+  lockCodeOnEdit?: boolean;
 };
 
 function suggestCode(name: string, length?: number, numericCode?: boolean) {
@@ -48,7 +54,11 @@ export function NamedMasterDataManager({
   codeLength,
   numericCode = false,
   groupByCode = false,
+  groupOptions,
+  groupLabel = "Soort",
+  lockCodeOnEdit = false,
 }: NamedMasterDataManagerProps) {
+  const hasGroupOptions = Boolean(groupOptions?.length);
   const [items, setItems] = useState(initialItems);
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
@@ -56,6 +66,8 @@ export function NamedMasterDataManager({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [editCode, setEditCode] = useState("");
+  const [group, setGroup] = useState("");
+  const [editGroup, setEditGroup] = useState("");
 
   const filteredItems = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -68,10 +80,12 @@ export function NamedMasterDataManager({
 
   const groups = useMemo<ItemGroup<NamedMasterData>[]>(
     () =>
-      groupByCode
-        ? groupItemsByCode(filteredItems, items)
-        : [{ key: "all", label: "", items: filteredItems }],
-    [filteredItems, groupByCode, items],
+      hasGroupOptions
+        ? groupItemsByOption(filteredItems, groupOptions ?? [])
+        : groupByCode
+          ? groupItemsByCode(filteredItems, items)
+          : [{ key: "all", label: "", items: filteredItems }],
+    [filteredItems, groupByCode, items, hasGroupOptions, groupOptions],
   );
 
   function commit(nextItems: NamedMasterData[]) {
@@ -110,6 +124,7 @@ export function NamedMasterDataManager({
       name: cleanName,
       code: cleanCode,
       isActive: true,
+      ...(hasGroupOptions && group ? { group } : {}),
     }]);
     setName("");
     setCode("");
@@ -119,12 +134,16 @@ export function NamedMasterDataManager({
     setEditingId(item.id);
     setEditName(item.name);
     setEditCode(item.code);
+    setEditGroup(item.group ?? "");
   }
 
   function saveEdit() {
     if (!editingId) return;
     const cleanName = editName.trim();
-    const cleanCode = normalizeCode(editCode.trim());
+    const original = items.find((item) => item.id === editingId);
+    const cleanCode = lockCodeOnEdit && original
+      ? original.code
+      : normalizeCode(editCode.trim());
     if (!cleanName || !cleanCode) return;
 
     const exists = items.some((item) =>
@@ -139,7 +158,12 @@ export function NamedMasterDataManager({
     }
 
     commit(items.map((item) => item.id === editingId
-      ? { ...item, name: cleanName, code: cleanCode }
+      ? {
+          ...item,
+          name: cleanName,
+          code: cleanCode,
+          ...(hasGroupOptions ? { group: editGroup || undefined } : {}),
+        }
       : item));
     setEditingId(null);
   }
@@ -159,7 +183,7 @@ export function NamedMasterDataManager({
         </div>
       </div>
 
-      <div className={styles.addRow}>
+      <div className={`${styles.addRow} ${hasGroupOptions ? styles.addRowWithGroup : ""}`}>
         <input value={name} onChange={(event) => handleNameChange(event.target.value)} placeholder="Naam" />
         <input
           value={code}
@@ -168,6 +192,12 @@ export function NamedMasterDataManager({
           inputMode={numericCode ? "numeric" : "text"}
           maxLength={codeLength}
         />
+        {hasGroupOptions && (
+          <select value={group} onChange={(event) => setGroup(event.target.value)} aria-label={groupLabel}>
+            <option value="">{groupLabel} kiezen…</option>
+            {groupOptions?.map((option) => <option key={option} value={option}>{option}</option>)}
+          </select>
+        )}
         <button className="button button-primary" type="button" onClick={addItem}>Toevoegen</button>
       </div>
 
@@ -177,13 +207,13 @@ export function NamedMasterDataManager({
 
       <div className="table-wrapper">
         <table className="data-table">
-          <thead><tr><th>Naam</th><th>Code</th><th>Status</th><th className="table-number">Acties</th></tr></thead>
+          <thead><tr><th>Naam</th><th>Code</th>{hasGroupOptions && <th>{groupLabel}</th>}<th>Status</th><th className="table-number">Acties</th></tr></thead>
           <tbody>
             {groups.map((group) => (
               <Fragment key={group.key}>
-                {groupByCode && (
+                {(groupByCode || hasGroupOptions) && (
                   <tr className={styles.groupRow}>
-                    <td colSpan={4}>
+                    <td colSpan={hasGroupOptions ? 5 : 4}>
                       {group.label}
                       <span className={styles.groupCount}>{group.items.length}</span>
                     </td>
@@ -197,8 +227,18 @@ export function NamedMasterDataManager({
                         {editing ? <input className={styles.inlineInput} value={editName} onChange={(e) => setEditName(e.target.value)} /> : item.name}
                       </td>
                       <td>
-                        {editing ? <input className={styles.inlineCode} value={editCode} onChange={(e) => setEditCode(normalizeCode(e.target.value))} maxLength={codeLength} /> : item.code}
+                        {editing && !lockCodeOnEdit ? <input className={styles.inlineCode} value={editCode} onChange={(e) => setEditCode(normalizeCode(e.target.value))} maxLength={codeLength} /> : <span title={editing ? "De code kan niet worden gewijzigd" : undefined}>{item.code}</span>}
                       </td>
+                      {hasGroupOptions && (
+                        <td>
+                          {editing ? (
+                            <select className={styles.inlineSelect} value={editGroup} onChange={(e) => setEditGroup(e.target.value)} aria-label={groupLabel}>
+                              <option value="">Geen</option>
+                              {groupOptions?.map((option) => <option key={option} value={option}>{option}</option>)}
+                            </select>
+                          ) : (item.group ?? "")}
+                        </td>
+                      )}
                       <td>{item.isActive ? "Actief" : "Inactief"}</td>
                       <td className={`table-number ${styles.actions}`}>
                         {editing ? (

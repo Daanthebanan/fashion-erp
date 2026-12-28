@@ -66,3 +66,35 @@ export function groupItemsByCode<T extends GroupableItem>(
       };
     });
 }
+
+/**
+ * Groepeert op een gekozen soort (bijv. Tops, Knitwear). De volgorde van de
+ * groepen volgt de opgegeven lijst; items zonder (bekende) soort komen in
+ * "Zonder soort" achteraan, zodat er niets wegvalt.
+ */
+export function groupItemsByOption<T extends GroupableItem & { group?: string }>(
+  items: T[],
+  options: string[],
+): ItemGroup<T>[] {
+  const groups = new Map<string, T[]>();
+
+  for (const item of items) {
+    const key = item.group && options.includes(item.group) ? item.group : "~geen";
+    groups.set(key, [...(groups.get(key) ?? []), item]);
+  }
+
+  const rank = (key: string) =>
+    key === "~geen" ? options.length : options.indexOf(key);
+
+  return [...groups.entries()]
+    .sort(([left], [right]) => rank(left) - rank(right))
+    .map(([key, groupItems]) => ({
+      key,
+      label: key === "~geen" ? "Zonder soort" : key,
+      items: [...groupItems].sort(
+        (left, right) =>
+          compareCodes(left.code, right.code) ||
+          left.name.localeCompare(right.name, "nl"),
+      ),
+    }));
+}

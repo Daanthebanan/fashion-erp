@@ -22,8 +22,18 @@ function loadNamedMasterData(
     code: item.code,
     name: item.name,
     isActive: item.active,
+    group: item.group,
   }));
 }
+
+const PRODUCT_TYPE_GROUPS = [
+  "Tops",
+  "Knitwear",
+  "Broeken & rokken",
+  "Jurken & jumpsuits",
+  "Jassen & blazers",
+  "Accessoires",
+];
 
 function saveNamedMasterData(
   entity: MasterDataEntity,
@@ -49,6 +59,7 @@ function saveNamedMasterData(
         name: item.name.trim(),
         active: item.isActive,
         sortOrder: index + 1,
+        group: item.group,
       });
 
       return;
@@ -65,6 +76,7 @@ function saveNamedMasterData(
       name: item.name.trim(),
       active: item.isActive,
       sortOrder: index + 1,
+      group: item.group,
     });
   });
 }
@@ -167,6 +179,8 @@ export default function MasterDataPage() {
           title="Producttypes"
           description="Uitbreidbare kledingsoorten met een unieke tweecijferige code."
           idPrefix="product-type"
+          groupOptions={PRODUCT_TYPE_GROUPS}
+          lockCodeOnEdit
           initialItems={productTypes}
           onSave={(items) => {
             saveNamedMasterData(
