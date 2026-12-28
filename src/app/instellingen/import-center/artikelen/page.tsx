@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { AppIcon } from "@/components/ui/app-icon";
 import { PageHeader } from "@/components/ui/page-header";
 import {
@@ -207,11 +208,58 @@ const TEMPLATE_HEADERS = [
   "Afbeeldings-URL",
 ];
 
+const TEMPLATE_ROWS = 1000;
+
+function escapeXml(value: string) {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+/**
+ * SheetJS (community) schrijft geen gegevensvalidatie. We voegen daarom
+ * zelf keuzelijsten toe aan het werkblad Artikelen, die verwijzen naar de
+ * lijsten op het tabblad Keuzelijsten.
+ */
+function addDropdowns(
+  file: Uint8Array,
+  validations: { column: string; listColumn: string; count: number }[],
+) {
+  const entries = unzipSync(file);
+  const path = "xl/worksheets/sheet1.xml";
+  const xml = strFromU8(entries[path]);
+  const items = validations
+    .filter((item) => item.count > 0)
+    .map(
+      (item) =>
+        `<dataValidation type="list" allowBlank="1" showErrorMessage="1" ` +
+        `errorTitle="${escapeXml("Ongeldige waarde")}" ` +
+        `error="${escapeXml("Kies een waarde uit de keuzelijst.")}" ` +
+        `sqref="${item.column}2:${item.column}${TEMPLATE_ROWS}">` +
+        `<formula1>Keuzelijsten!$${item.listColumn}$2:$${item.listColumn}$${item.count + 1}</formula1>` +
+        `</dataValidation>`,
+    );
+
+  if (!items.length) return file;
+
+  entries[path] = strToU8(
+    xml.replace(
+      "</sheetData>",
+      `</sheetData><dataValidations count="${items.length}">${items.join("")}</dataValidations>`,
+    ),
+  );
+
+  return zipSync(entries);
+}
+
 /**
  * Maakt het importsjabloon met de actuele stamgegevens als keuzelijsten,
- * zodat producttype, categorie, collectie en merk altijd kloppen.
+ * zodat producttype, categorie, collectie, merk en leverancier altijd
+ * kloppen.
  */
-function downloadTemplate() {
+async function downloadTemplate() {
   const workbook = XLSX.utils.book_new();
 
   const articles = XLSX.utils.aoa_to_sheet([TEMPLATE_HEADERS]);
@@ -223,56 +271,89 @@ function downloadTemplate() {
   const explanation = XLSX.utils.aoa_to_sheet([
     ["STiTch artikelimport", "Vul het tabblad Artikelen in: één regel per artikel."],
     ["Verplicht", "Alleen Productnaam."],
+    ["Keuzelijsten", "Merk, Collectie, Producttype, Categorie, Leverancier, BTW-percentage en Actief kies je uit een keuzelijst in de cel. Andere waarden worden geweigerd."],
     ["Kleuren en maten", "Staan niet in dit bestand. Die vink je na de import per artikel aan via Bewerken."],
-    ["Producttype", "Kies een naam of code uit het tabblad Keuzelijsten. De code van het producttype komt in het artikelnummer; vul het daarom bij voorkeur nu al in."],
-    ["Categorie", "Kies een naam uit het tabblad Keuzelijsten."],
-    ["Collectie", "Gebruik de collectiecode, bijvoorbeeld HS27."],
+    ["Producttype", "De code van het producttype komt in het artikelnummer; vul het daarom bij voorkeur nu al in."],
+    ["Nieuwe waarde nodig?", "Voeg die eerst toe in Instellingen → Stamgegevens en download daarna een nieuw sjabloon."],
     ["Artikelnummer", "Optioneel. Laat leeg om STiTch het nummer te laten maken uit collectie + producttype."],
     ["Verkoopprijs / markup", "Vul één van beide in. Bij alleen markup berekent STiTch de verkoopprijs vanuit de inkoopprijs."],
-    ["BTW-percentage", "Bijvoorbeeld 21 of 9, zonder %-teken."],
-    ["Actief", "Ja of Nee. Leeg betekent Ja."],
+    ["Actief", "Leeg betekent Ja."],
   ]);
-  explanation["!cols"] = [{ wch: 22 }, { wch: 100 }];
+  explanation["!cols"] = [{ wch: 22 }, { wch: 110 }];
   XLSX.utils.book_append_sheet(workbook, explanation, "Uitleg");
 
-  const productTypes = getProductTypes().map((item) => [item.code, item.name]);
+  const productTypes = [...getProductTypes()].sort((left, right) =>
+    left.code.localeCompare(right.code, "nl", { numeric: true }),
+  );
   const categories = getCategories()
     .filter((item) => item.isActive)
-    .map((item) => [item.name]);
-  const collections = getCollections().map((item) => [item.code, item.name]);
-  const brands = getBrands().map((item) => [item.name]);
-  const height = Math.max(
-    productTypes.length,
-    categories.length,
-    collections.length,
-    brands.length,
-  );
-  const lists: (string | number)[][] = [
-    ["Producttype code", "Producttype", "", "Categorie", "", "Collectie code", "Collectie", "", "Merk"],
+    .map((item) => item.name)
+    .sort((left, right) => left.localeCompare(right, "nl"));
+  const collections = getCollections();
+  const brands = getBrands().map((item) => item.name);
+  const suppliers = (await fetchSuppliers().catch(() => []))
+    .map((item) => item.companyName)
+    .filter(Boolean)
+    .sort((left, right) => left.localeCompare(right, "nl"));
+  const vatRates = [21, 9, 0];
+  const activeOptions = ["Ja", "Nee"];
+
+  // Kolommen op het tabblad Keuzelijsten.
+  const listColumns: [string, (string | number)[]][] = [
+    ["Producttype", productTypes.map((item) => item.name)],
+    ["Producttype code", productTypes.map((item) => item.code)],
+    ["", []],
+    ["Categorie", categories],
+    ["", []],
+    ["Collectie code", collections.map((item) => item.code)],
+    ["Collectie", collections.map((item) => item.name)],
+    ["", []],
+    ["Merk", brands],
+    ["", []],
+    ["Leverancier", suppliers],
+    ["", []],
+    ["BTW-percentage", vatRates],
+    ["", []],
+    ["Actief", activeOptions],
   ];
+  const height = Math.max(...listColumns.map(([, values]) => values.length));
+  const lists: (string | number)[][] = [listColumns.map(([title]) => title)];
 
   for (let index = 0; index < height; index += 1) {
-    lists.push([
-      productTypes[index]?.[0] ?? "",
-      productTypes[index]?.[1] ?? "",
-      "",
-      categories[index]?.[0] ?? "",
-      "",
-      collections[index]?.[0] ?? "",
-      collections[index]?.[1] ?? "",
-      "",
-      brands[index]?.[0] ?? "",
-    ]);
+    lists.push(listColumns.map(([, values]) => values[index] ?? ""));
   }
 
   const listSheet = XLSX.utils.aoa_to_sheet(lists);
-  listSheet["!cols"] = [
-    { wch: 16 }, { wch: 22 }, { wch: 3 }, { wch: 20 }, { wch: 3 },
-    { wch: 14 }, { wch: 26 }, { wch: 3 }, { wch: 20 },
-  ];
+  listSheet["!cols"] = listColumns.map(([title]) => ({
+    wch: title ? Math.max(16, title.length + 4) : 3,
+  }));
   XLSX.utils.book_append_sheet(workbook, listSheet, "Keuzelijsten");
 
-  XLSX.writeFile(workbook, "STiTch-artikelimport-template.xlsx");
+  const file = XLSX.write(workbook, {
+    bookType: "xlsx",
+    type: "array",
+  }) as ArrayBuffer;
+
+  // Kolomletters op Artikelen (zie TEMPLATE_HEADERS) → lijst op Keuzelijsten.
+  const withDropdowns = addDropdowns(new Uint8Array(file), [
+    { column: "C", listColumn: "I", count: brands.length },
+    { column: "D", listColumn: "F", count: collections.length },
+    { column: "E", listColumn: "A", count: productTypes.length },
+    { column: "F", listColumn: "D", count: categories.length },
+    { column: "G", listColumn: "K", count: suppliers.length },
+    { column: "L", listColumn: "M", count: vatRates.length },
+    { column: "M", listColumn: "O", count: activeOptions.length },
+  ]);
+
+  const blob = new Blob([withDropdowns.slice().buffer], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = "STiTch-artikelimport-template.xlsx";
+  anchor.click();
+  URL.revokeObjectURL(url);
 }
 
 function incrementCounter(
@@ -834,7 +915,7 @@ export default function ArticleImportPage() {
             <button
               className={styles.downloadButton}
               type="button"
-              onClick={downloadTemplate}
+              onClick={() => void downloadTemplate()}
             >
               Excel-sjabloon downloaden
             </button>
