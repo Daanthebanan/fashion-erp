@@ -28,7 +28,7 @@ function loadNamedMasterData(
 
 const PRODUCT_TYPE_GROUPS = [
   "Tops",
-  "Knitwear",
+  "Knitwear / truinen",
   "Broeken & rokken",
   "Jurken & jumpsuits",
   "Jassen & blazers",
