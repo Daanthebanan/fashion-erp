@@ -1,8 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import type { NamedMasterData } from "@/lib/master-data";
 import { createMasterId } from "@/lib/master-data";
+import {
+  groupItemsByCode,
+  type ItemGroup,
+} from "@/lib/master-data-grouping";
 import styles from "./named-master-data-manager.module.css";
 
 type NamedMasterDataManagerProps = {
@@ -13,6 +17,8 @@ type NamedMasterDataManagerProps = {
   onSave: (items: NamedMasterData[]) => void;
   codeLength?: number;
   numericCode?: boolean;
+  /** Toon de lijst gegroepeerd per codereeks (eerste cijfer van de code). */
+  groupByCode?: boolean;
 };
 
 function suggestCode(name: string, length?: number, numericCode?: boolean) {
@@ -41,6 +47,7 @@ export function NamedMasterDataManager({
   onSave,
   codeLength,
   numericCode = false,
+  groupByCode = false,
 }: NamedMasterDataManagerProps) {
   const [items, setItems] = useState(initialItems);
   const [name, setName] = useState("");
@@ -58,6 +65,14 @@ export function NamedMasterDataManager({
       item.code.toLowerCase().includes(query),
     );
   }, [items, search]);
+
+  const groups = useMemo<ItemGroup<NamedMasterData>[]>(
+    () =>
+      groupByCode
+        ? groupItemsByCode(filteredItems, items)
+        : [{ key: "all", label: "", items: filteredItems }],
+    [filteredItems, groupByCode, items],
+  );
 
   function commit(nextItems: NamedMasterData[]) {
     setItems(nextItems);
@@ -164,27 +179,39 @@ export function NamedMasterDataManager({
         <table className="data-table">
           <thead><tr><th>Naam</th><th>Code</th><th>Status</th><th className="table-number">Acties</th></tr></thead>
           <tbody>
-            {filteredItems.map((item) => {
-              const editing = editingId === item.id;
-              return (
-                <tr key={item.id}>
-                  <td className="table-primary">
-                    {editing ? <input className={styles.inlineInput} value={editName} onChange={(e) => setEditName(e.target.value)} /> : item.name}
-                  </td>
-                  <td>
-                    {editing ? <input className={styles.inlineCode} value={editCode} onChange={(e) => setEditCode(normalizeCode(e.target.value))} maxLength={codeLength} /> : item.code}
-                  </td>
-                  <td>{item.isActive ? "Actief" : "Inactief"}</td>
-                  <td className={`table-number ${styles.actions}`}>
-                    {editing ? (
-                      <><button type="button" onClick={saveEdit}>Opslaan</button><button type="button" onClick={() => setEditingId(null)}>Annuleren</button></>
-                    ) : (
-                      <><button type="button" onClick={() => startEditing(item)}>Bewerken</button><button type="button" onClick={() => toggleItem(item.id)}>{item.isActive ? "Deactiveren" : "Activeren"}</button></>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
+            {groups.map((group) => (
+              <Fragment key={group.key}>
+                {groupByCode && (
+                  <tr className={styles.groupRow}>
+                    <td colSpan={4}>
+                      {group.label}
+                      <span className={styles.groupCount}>{group.items.length}</span>
+                    </td>
+                  </tr>
+                )}
+                {group.items.map((item) => {
+                  const editing = editingId === item.id;
+                  return (
+                    <tr key={item.id}>
+                      <td className="table-primary">
+                        {editing ? <input className={styles.inlineInput} value={editName} onChange={(e) => setEditName(e.target.value)} /> : item.name}
+                      </td>
+                      <td>
+                        {editing ? <input className={styles.inlineCode} value={editCode} onChange={(e) => setEditCode(normalizeCode(e.target.value))} maxLength={codeLength} /> : item.code}
+                      </td>
+                      <td>{item.isActive ? "Actief" : "Inactief"}</td>
+                      <td className={`table-number ${styles.actions}`}>
+                        {editing ? (
+                          <><button type="button" onClick={saveEdit}>Opslaan</button><button type="button" onClick={() => setEditingId(null)}>Annuleren</button></>
+                        ) : (
+                          <><button type="button" onClick={() => startEditing(item)}>Bewerken</button><button type="button" onClick={() => toggleItem(item.id)}>{item.isActive ? "Deactiveren" : "Activeren"}</button></>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </Fragment>
+            ))}
           </tbody>
         </table>
       </div>

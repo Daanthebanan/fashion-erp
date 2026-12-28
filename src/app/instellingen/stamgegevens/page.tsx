@@ -201,6 +201,7 @@ export default function MasterDataPage() {
           title="Kleuren"
           description="Kleuren die beschikbaar zijn voor productvarianten."
           idPrefix="color"
+          groupByCode
           initialItems={colors}
           onSave={(items) => {
             saveNamedMasterData(
