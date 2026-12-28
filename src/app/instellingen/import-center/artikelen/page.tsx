@@ -210,6 +210,36 @@ const TEMPLATE_HEADERS = [
 
 const TEMPLATE_ROWS = 1000;
 
+// Herkenning van de voorbeeldregel in het sjabloon; die wordt bij de
+// import overgeslagen.
+const EXAMPLE_MARKER = "Voorbeeldregel";
+
+const TEMPLATE_EXAMPLE_ROW: (string | number)[] = [
+  "",
+  "Helena",
+  "Ophea",
+  "AW27",
+  "Blazer",
+  "LUMA s.r.l",
+  78791,
+  24,
+  "",
+  2.8,
+  21,
+  "Ja",
+  `${EXAMPLE_MARKER}: overschrijf of verwijder deze regel. Artikelnummer leeg = automatisch.`,
+  "",
+];
+
+function isExampleRow(row: Row) {
+  return Object.values(row).some((value) =>
+    String(value ?? "")
+      .trim()
+      .toLowerCase()
+      .startsWith(EXAMPLE_MARKER.toLowerCase()),
+  );
+}
+
 function escapeXml(value: string) {
   return value
     .replace(/&/g, "&amp;")
@@ -242,14 +272,46 @@ function addDropdowns(
         `</dataValidation>`,
     );
 
-  if (!items.length) return file;
+  let sheet = xml;
 
-  entries[path] = strToU8(
-    xml.replace(
+  if (items.length) {
+    sheet = sheet.replace(
       "</sheetData>",
       `</sheetData><dataValidations count="${items.length}">${items.join("")}</dataValidations>`,
-    ),
-  );
+    );
+  }
+
+  // Opmaak: kopregel blauw met witte vette letters (stijl 1), de
+  // voorbeeldregel cursief en grijs (stijl 2).
+  sheet = sheet
+    .replace(/<row r="1"([^>]*)>([\s\S]*?)<\/row>/, (_match, attrs, cells) =>
+      `<row r="1"${attrs}>${String(cells).replace(/<c r="([A-Z]+1)"/g, '<c r="$1" s="1"')}</row>`,
+    )
+    .replace(/<row r="2"([^>]*)>([\s\S]*?)<\/row>/, (_match, attrs, cells) =>
+      `<row r="2"${attrs}>${String(cells).replace(/<c r="([A-Z]+2)"/g, '<c r="$1" s="2"')}</row>`,
+    );
+  entries[path] = strToU8(sheet);
+
+  const stylesPath = "xl/styles.xml";
+  const styles = strFromU8(entries[stylesPath])
+    .replace(/<fonts count="(\d+)">([\s\S]*?)<\/fonts>/, (_match, count, fonts) =>
+      `<fonts count="${Number(count) + 2}">${fonts}` +
+      `<font><b/><sz val="12"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font>` +
+      `<font><i/><sz val="12"/><color rgb="FF4B5B72"/><name val="Calibri"/><family val="2"/></font>` +
+      `</fonts>`,
+    )
+    .replace(/<fills count="(\d+)">([\s\S]*?)<\/fills>/, (_match, count, fills) =>
+      `<fills count="${Number(count) + 1}">${fills}` +
+      `<fill><patternFill patternType="solid"><fgColor rgb="FF0875C1"/><bgColor indexed="64"/></patternFill></fill>` +
+      `</fills>`,
+    )
+    .replace(/<cellXfs count="(\d+)">([\s\S]*?)<\/cellXfs>/, (_match, count, xfs) =>
+      `<cellXfs count="${Number(count) + 2}">${xfs}` +
+      `<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>` +
+      `<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>` +
+      `</cellXfs>`,
+    );
+  entries[stylesPath] = strToU8(styles);
 
   return zipSync(entries);
 }
@@ -262,15 +324,19 @@ function addDropdowns(
 async function downloadTemplate() {
   const workbook = XLSX.utils.book_new();
 
-  const articles = XLSX.utils.aoa_to_sheet([TEMPLATE_HEADERS]);
+  const articles = XLSX.utils.aoa_to_sheet([
+    TEMPLATE_HEADERS,
+    TEMPLATE_EXAMPLE_ROW,
+  ]);
   articles["!cols"] = TEMPLATE_HEADERS.map((header) => ({
-    wch: Math.max(14, header.length + 2),
+    wch: header === "Omschrijving" ? 70 : Math.max(14, header.length + 2),
   }));
   XLSX.utils.book_append_sheet(workbook, articles, "Artikelen");
 
   const explanation = XLSX.utils.aoa_to_sheet([
     ["STiTch artikelimport", "Vul het tabblad Artikelen in: één regel per artikel."],
     ["Verplicht", "Alleen Productnaam."],
+    ["Voorbeeldregel", "Regel 2 (cursief) is een voorbeeld en wordt bij de import overgeslagen. Overschrijf of verwijder die gerust."],
     ["Keuzelijsten", "Merk, Collectie, Producttype, Leverancier, BTW-percentage en Actief kies je uit een keuzelijst in de cel. Andere waarden worden geweigerd."],
     ["Categorie", "Vul je niet in: die volgt automatisch uit het producttype (zie tabblad Keuzelijsten)."],
     ["Kleuren en maten", "Staan niet in dit bestand. Die vink je na de import per artikel aan via Bewerken."],
@@ -589,7 +655,9 @@ export default function ArticleImportPage() {
           ? parseCsv(await file.text())
           : await parseXlsx(await file.arrayBuffer());
 
-      if (!parsed.length) {
+      const parsedRows = parsed.filter((row) => !isExampleRow(row));
+
+      if (!parsedRows.length) {
         throw new Error("Het bestand bevat geen regels.");
       }
 
@@ -607,7 +675,7 @@ export default function ArticleImportPage() {
       });
 
       setFileName(file.name);
-      setRows(parsed);
+      setRows(parsedRows);
       setHeaders(newHeaders);
       setMapping(automaticMapping);
       setError("");
