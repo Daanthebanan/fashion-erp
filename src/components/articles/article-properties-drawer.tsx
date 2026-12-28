@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ChangeEvent } from "react";
 import { MasterSelect } from "@/components/master-data/master-select";
+import { deriveCategoryFromProductType } from "@/lib/master-data";
 import {
   getVariantKey,
   type Product,
@@ -364,15 +365,20 @@ export function ArticlePropertiesDrawer({
                 }}
               />
 
-              <MasterSelect
-                entity="categories"
-                label="Categorie"
-                value={form.category}
-                onChange={(value) => {
-                  setForm((current) => current ? { ...current, category: value } : current);
-                  setDirty(true);
-                }}
-              />
+              <label>
+                <span style={{ display: "block", marginBottom: 6, fontSize: 13 }}>
+                  Categorie
+                </span>
+                <input
+                  value={
+                    deriveCategoryFromProductType(form.garmentType) ??
+                    form.category
+                  }
+                  readOnly
+                  title="Volgt automatisch uit de soort van het producttype"
+                  style={{ ...inputStyle, background: "#f5f7fa", color: "#4b5b72" }}
+                />
+              </label>
             </div>
           </section>
 

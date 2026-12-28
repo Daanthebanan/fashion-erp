@@ -34,6 +34,7 @@ import {
   isEanSelectable,
 } from "@/lib/ean-center";
 import {
+  deriveCategoryFromProductType,
   getCategories,
   getCollections,
   getColors,
@@ -75,7 +76,7 @@ export function ArticleForm({
   const [collections, setCollections] = useState<
     string[]
   >([]);
-  const [categories, setCategories] = useState<
+  const [, setCategories] = useState<
     string[]
   >([]);
   const [suppliers, setSuppliers] = useState<
@@ -437,14 +438,13 @@ export function ArticleForm({
   useEffect(() => {
     if (
       error ===
-        "Selecteer een collectie, categorie en leverancier." &&
+        "Selecteer een collectie en leverancier." &&
       collection &&
-      category &&
       supplierId
     ) {
       setError("");
     }
-  }, [collection, category, supplierId, error]);
+  }, [collection, supplierId, error]);
 
   const variantRows = useMemo(
     () =>
@@ -578,9 +578,9 @@ export function ArticleForm({
       return;
     }
 
-    if (!collection || !category || !supplierId) {
+    if (!collection || !supplierId) {
       setError(
-        "Selecteer een collectie, categorie en leverancier.",
+        "Selecteer een collectie en leverancier.",
       );
       return;
     }
@@ -794,18 +794,15 @@ export function ArticleForm({
               <label className={styles.field}>
                 <span>Categorie</span>
 
-                <select
-                  value={category}
-                  onChange={(event) =>
-                    setCategory(event.target.value)
+                <input
+                  value={
+                    deriveCategoryFromProductType(garmentType) ??
+                    category
                   }
-                >
-                  {categories.map((item) => (
-                    <option key={item} value={item}>
-                      {item}
-                    </option>
-                  ))}
-                </select>
+                  readOnly
+                  title="Volgt automatisch uit de soort van het producttype"
+                />
+                <small>Volgt automatisch uit het producttype.</small>
               </label>
 
               <label className={styles.field}>

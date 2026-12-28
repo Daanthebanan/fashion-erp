@@ -474,6 +474,39 @@ export function addMasterDataItem(
   return item;
 }
 
+/**
+ * De categorie van een artikel volgt uit de soort van het producttype
+ * (Stamgegevens → Producttypes → Soort). Geeft undefined als het
+ * producttype onbekend is of nog geen soort heeft.
+ */
+export function deriveCategoryFromProductType(productType?: string) {
+  const needle = productType?.trim().toLowerCase();
+  if (!needle) return undefined;
+
+  const match = getMasterDataItems("productTypes", true).find(
+    (item) =>
+      item.name.trim().toLowerCase() === needle ||
+      item.code.trim().toLowerCase() === needle,
+  );
+
+  return match?.group?.trim() || undefined;
+}
+
+async function propagateCategoryRename(from: string, to: string) {
+  const response = await fetch("/api/master-data/rename-category", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ from, to }),
+  });
+
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as
+      | { error?: string }
+      | null;
+    throw new Error(body?.error ?? "Categorie kon niet worden doorgevoerd.");
+  }
+}
+
 export function updateMasterDataItem(
   entity: MasterDataEntity,
   id: string,
@@ -494,6 +527,36 @@ export function updateMasterDataItem(
   });
 
   const nextName = changes.name?.trim();
+
+  // Een categorie is de soort van producttypes: hernoem die mee, en de
+  // categorie op bestaande artikelen ook.
+  if (
+    entity === "categories" &&
+    previous &&
+    nextName &&
+    nextName !== previous.name
+  ) {
+    const latest = getMasterDataStore();
+    saveMasterDataStore({
+      ...latest,
+      productTypes: latest.productTypes.map((item) =>
+        item.group === previous.name
+          ? { ...item, group: nextName, updatedAt: new Date().toISOString() }
+          : item,
+      ),
+    });
+
+    void propagateCategoryRename(previous.name, nextName).catch((error) => {
+      console.error(error);
+      if (isBrowser()) {
+        window.alert(
+          `De categorie is hernoemd, maar niet op alle artikelen doorgevoerd: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      }
+    });
+  }
 
   if (
     entity === "colorFamilies" &&

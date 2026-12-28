@@ -17,6 +17,7 @@ import { calculatePricing } from "@/lib/pricing-engine";
 import {
   getBrands,
   getCategories,
+  deriveCategoryFromProductType,
   getCollections,
   getProductTypes,
   resolveColor,
@@ -196,7 +197,6 @@ const TEMPLATE_HEADERS = [
   "Merk",
   "Collectie",
   "Producttype",
-  "Categorie",
   "Leverancier",
   "Leveranciersartikelnummer",
   "Inkoopprijs",
@@ -271,7 +271,8 @@ async function downloadTemplate() {
   const explanation = XLSX.utils.aoa_to_sheet([
     ["STiTch artikelimport", "Vul het tabblad Artikelen in: één regel per artikel."],
     ["Verplicht", "Alleen Productnaam."],
-    ["Keuzelijsten", "Merk, Collectie, Producttype, Categorie, Leverancier, BTW-percentage en Actief kies je uit een keuzelijst in de cel. Andere waarden worden geweigerd."],
+    ["Keuzelijsten", "Merk, Collectie, Producttype, Leverancier, BTW-percentage en Actief kies je uit een keuzelijst in de cel. Andere waarden worden geweigerd."],
+    ["Categorie", "Vul je niet in: die volgt automatisch uit het producttype (zie tabblad Keuzelijsten)."],
     ["Kleuren en maten", "Staan niet in dit bestand. Die vink je na de import per artikel aan via Bewerken."],
     ["Producttype", "De code van het producttype komt in het artikelnummer; vul het daarom bij voorkeur nu al in."],
     ["Nieuwe waarde nodig?", "Voeg die eerst toe in Instellingen → Stamgegevens en download daarna een nieuw sjabloon."],
@@ -285,10 +286,9 @@ async function downloadTemplate() {
   const productTypes = [...getProductTypes()].sort((left, right) =>
     left.code.localeCompare(right.code, "nl", { numeric: true }),
   );
-  const categories = getCategories()
-    .filter((item) => item.isActive)
-    .map((item) => item.name)
-    .sort((left, right) => left.localeCompare(right, "nl"));
+  const productTypeCategories = productTypes.map(
+    (item) => deriveCategoryFromProductType(item.name) ?? "",
+  );
   const collections = getCollections();
   const brands = getBrands().map((item) => item.name);
   const suppliers = (await fetchSuppliers().catch(() => []))
@@ -302,8 +302,7 @@ async function downloadTemplate() {
   const listColumns: [string, (string | number)[]][] = [
     ["Producttype", productTypes.map((item) => item.name)],
     ["Producttype code", productTypes.map((item) => item.code)],
-    ["", []],
-    ["Categorie", categories],
+    ["Categorie (automatisch)", productTypeCategories],
     ["", []],
     ["Collectie code", collections.map((item) => item.code)],
     ["Collectie", collections.map((item) => item.name)],
@@ -336,13 +335,12 @@ async function downloadTemplate() {
 
   // Kolomletters op Artikelen (zie TEMPLATE_HEADERS) → lijst op Keuzelijsten.
   const withDropdowns = addDropdowns(new Uint8Array(file), [
-    { column: "C", listColumn: "I", count: brands.length },
-    { column: "D", listColumn: "F", count: collections.length },
+    { column: "C", listColumn: "H", count: brands.length },
+    { column: "D", listColumn: "E", count: collections.length },
     { column: "E", listColumn: "A", count: productTypes.length },
-    { column: "F", listColumn: "D", count: categories.length },
-    { column: "G", listColumn: "K", count: suppliers.length },
-    { column: "L", listColumn: "M", count: vatRates.length },
-    { column: "M", listColumn: "O", count: activeOptions.length },
+    { column: "F", listColumn: "J", count: suppliers.length },
+    { column: "K", listColumn: "L", count: vatRates.length },
+    { column: "L", listColumn: "N", count: activeOptions.length },
   ]);
 
   const blob = new Blob([withDropdowns.slice().buffer], {
@@ -492,6 +490,7 @@ function buildPreview(
       collection,
       garmentType,
       category:
+        deriveCategoryFromProductType(productType?.name) ??
         findByNameOrCode(categories, text(row, mapping, "category"))?.name ??
         text(row, mapping, "category"),
       color,
@@ -688,8 +687,10 @@ export default function ArticleImportPage() {
           )?.name ??
           (text(row, mapping, "garmentType") || "XX");
         const category =
+          deriveCategoryFromProductType(garmentType) ??
           findByNameOrCode(getCategories(), text(row, mapping, "category"))
-            ?.name ?? text(row, mapping, "category");
+            ?.name ??
+          text(row, mapping, "category");
         const brand =
           text(row, mapping, "brand") || "Onbekend";
         const supplier = text(row, mapping, "supplier");

@@ -13,7 +13,10 @@ import {
   recordPricingHistory,
 } from "@/lib/pricing-history";
 
-import { getColors } from "@/lib/master-data";
+import {
+  deriveCategoryFromProductType,
+  getColors,
+} from "@/lib/master-data";
 
 export type ProductStatus = "Actief" | "Concept" | "Inactief";
 
@@ -252,6 +255,9 @@ function normalizePricingInput(
 
   return {
     ...input,
+    // De categorie volgt altijd uit de soort van het producttype.
+    category:
+      deriveCategoryFromProductType(input.garmentType) ?? input.category,
     purchasePrice: pricing.supplierPurchasePrice,
     wholesalePrice: pricing.salesPrice,
     shippingCosts: pricing.shippingCosts,

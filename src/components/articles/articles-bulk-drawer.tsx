@@ -31,7 +31,6 @@ const fields: Array<{ key: FieldKey; label: string }> = [
   { key: "brand", label: "Merk" },
   { key: "supplier", label: "Leverancier" },
   { key: "garmentType", label: "Producttype" },
-  { key: "category", label: "Categorie" },
   { key: "status", label: "Status" },
   { key: "material", label: "Materiaal" },
   { key: "fit", label: "Pasvorm" },

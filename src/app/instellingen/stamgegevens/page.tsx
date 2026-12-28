@@ -26,15 +26,6 @@ function loadNamedMasterData(
   }));
 }
 
-const PRODUCT_TYPE_GROUPS = [
-  "Tops",
-  "Knitwear / truinen",
-  "Broeken & rokken",
-  "Jurken & jumpsuits",
-  "Jassen & blazers",
-  "Accessoires",
-];
-
 function saveNamedMasterData(
   entity: MasterDataEntity,
   items: NamedMasterData[],
@@ -85,6 +76,10 @@ export default function MasterDataPage() {
   const [brands, setBrands] = useState<
     NamedMasterData[] | null
   >(null);
+
+  // Verhoogd als producttypes buiten hun eigen lijst om wijzigen (bijv.
+  // doordat een categorie is hernoemd), zodat die lijst opnieuw laadt.
+  const [productTypesVersion, setProductTypesVersion] = useState(0);
 
   const [productTypes, setProductTypes] = useState<
     NamedMasterData[] | null
@@ -179,7 +174,12 @@ export default function MasterDataPage() {
           title="Producttypes"
           description="Uitbreidbare kledingsoorten met een unieke tweecijferige code."
           idPrefix="product-type"
-          groupOptions={PRODUCT_TYPE_GROUPS}
+          key={`product-types-${productTypesVersion}`}
+          groupOptions={categories
+            .filter((item) => item.isActive)
+            .map((item) => item.name)
+            .sort((left, right) => left.localeCompare(right, "nl"))}
+          groupLabel="Categorie"
           lockCodeOnEdit
           initialItems={productTypes}
           onSave={(items) => {
@@ -196,7 +196,7 @@ export default function MasterDataPage() {
 
         <NamedMasterDataManager
           title="Categorieën"
-          description="Productgroepen zoals blouses, jurken en broeken."
+          description="Webshopcategorieën. Een artikel krijgt automatisch de categorie van zijn producttype; die kies je bij Producttypes."
           idPrefix="category"
           initialItems={categories}
           onSave={(items) => {
@@ -208,6 +208,8 @@ export default function MasterDataPage() {
             setCategories(
               loadNamedMasterData("categories"),
             );
+            setProductTypes(loadNamedMasterData("productTypes"));
+            setProductTypesVersion((version) => version + 1);
           }}
         />
 

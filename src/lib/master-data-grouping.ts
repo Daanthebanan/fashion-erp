@@ -70,7 +70,7 @@ export function groupItemsByCode<T extends GroupableItem>(
 /**
  * Groepeert op een gekozen soort (bijv. Tops, Knitwear). De volgorde van de
  * groepen volgt de opgegeven lijst; items zonder (bekende) soort komen in
- * "Zonder soort" achteraan, zodat er niets wegvalt.
+ * "Zonder categorie" achteraan, zodat er niets wegvalt.
  */
 export function groupItemsByOption<T extends GroupableItem & { group?: string }>(
   items: T[],
@@ -90,7 +90,7 @@ export function groupItemsByOption<T extends GroupableItem & { group?: string }>
     .sort(([left], [right]) => rank(left) - rank(right))
     .map(([key, groupItems]) => ({
       key,
-      label: key === "~geen" ? "Zonder soort" : key,
+      label: key === "~geen" ? "Zonder categorie" : key,
       items: [...groupItems].sort(
         (left, right) =>
           compareCodes(left.code, right.code) ||
