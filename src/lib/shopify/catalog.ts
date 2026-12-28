@@ -29,6 +29,10 @@ export type StitchMedia = {
   bucket: string;
   path: string;
   name: string;
+  /** Kleur van de foto in Stitch (leeg = geen kleur vastgelegd). */
+  colorName: string;
+  /** Hoofdfoto van die kleur. */
+  isColorPrimary: boolean;
 };
 
 export type StitchProduct = {
@@ -132,6 +136,8 @@ export async function loadStitchProducts(
     entity_id: string;
     is_primary: boolean;
     sort_order: number;
+    color_name: string | null;
+    is_color_primary: boolean | null;
     media_assets: {
       id: string;
       name: string;
@@ -145,7 +151,7 @@ export async function loadStitchProducts(
     supabase
       .from("media_asset_links")
       .select(
-        "entity_id, is_primary, sort_order, media_assets (id, name, status, kind, storage_bucket, storage_path, archived_at)",
+        "entity_id, is_primary, sort_order, color_name, is_color_primary, media_assets (id, name, status, kind, storage_bucket, storage_path, archived_at)",
       )
       .eq("organization_id", organizationId)
       .eq("entity_type", "PRODUCT")
@@ -166,6 +172,8 @@ export async function loadStitchProducts(
       bucket: asset.storage_bucket,
       path: asset.storage_path,
       name: asset.name,
+      colorName: str(link.color_name),
+      isColorPrimary: link.is_color_primary === true,
     });
     mediaByProduct.set(link.entity_id, list);
   }
@@ -339,4 +347,25 @@ export async function loadWebshopStock(
   }
 
   return result;
+}
+
+/** Kleurnamen vergelijken zonder hoofdletters, spaties en leestekens. */
+export function sameColor(first: string, second: string) {
+  const normalize = (value: string) =>
+    value
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "");
+  const a = normalize(first);
+  return a !== "" && a === normalize(second);
+}
+
+/**
+ * De foto die bij een kleur hoort: de hoofdfoto van die kleur, anders de
+ * eerste foto met die kleur. Geen foto met die kleur = geen variantfoto.
+ */
+export function photoForColor(media: StitchMedia[], color: string) {
+  const ofColor = media.filter((item) => sameColor(item.colorName, color));
+  return ofColor.find((item) => item.isColorPrimary) ?? ofColor[0] ?? null;
 }

@@ -9,6 +9,7 @@ Scherm: **Instellingen > Shopify** (`/instellingen/shopify`). Alleen eigenaar en
 - **Artikelen**: alle artikelen met status Actief, met varianten en een CAP.
   - Opties Kleur en Maat, SKU uit Stitch, prijs = CAP (adviesprijs incl. btw).
   - Goedgekeurde foto's uit de Mediabibliotheek. Foto's die je in Shopify zelf toevoegt blijven staan.
+  - Foto per kleur: heeft een goedgekeurde foto in Stitch een kleur, dan krijgen de varianten van die kleur die foto in Shopify. Klik je in de winkel op een kleur, dan zie je die foto. De hoofdfoto van een kleur gaat voor. Zonder kleurfoto blijft de variantfoto uit Shopify staan.
   - Een nieuw product komt in Shopify als **concept**. Je controleert het en zet het zelf op actief.
   - Titel, omschrijving, handle, merk, producttype en tags worden alleen bij het aanmaken gezet; daarna mag je ze in Shopify aanpassen.
   - Varianten, SKU's, prijzen en foto's werken bij elke run bij. Een variant die niet meer in Stitch staat, verdwijnt uit Shopify.

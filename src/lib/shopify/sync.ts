@@ -14,6 +14,7 @@ import {
 import {
   loadStitchProducts,
   loadWebshopStock,
+  photoForColor,
   type StitchProduct,
   type WebshopStock,
 } from "@/lib/shopify/catalog";
@@ -219,6 +220,36 @@ function buildProductSetInput({ product, existing, mediaMap, signedUrls, stock, 
     (media) => !(mediaMap[media.assetId] && keptMediaIds.has(mediaMap[media.assetId])),
   );
 
+  const newFiles = newMedia
+    .filter((media) => signedUrls.has(media.assetId))
+    .map((media, index) => ({
+      assetId: media.assetId,
+      file: {
+        originalSource: signedUrls.get(media.assetId) as string,
+        alt: product.name,
+        contentType: "IMAGE",
+        filename: `${slugify(product.name)}-${product.code.toLowerCase()}-${index + 1}.${
+          media.path.split(".").pop()?.toLowerCase() || "png"
+        }`,
+      },
+    }));
+  const files = [
+    ...keptMedia.map((media) => ({ id: media.id })),
+    ...newFiles.map((item) => item.file),
+  ];
+
+  // Foto per kleur: de goedgekeurde Stitch-foto met de kleur van de variant
+  // (hoofdfoto van die kleur gaat voor). Een nieuwe foto wordt in dezelfde
+  // productSet geupload; Shopify koppelt hem via dezelfde originalSource.
+  const colorFile = (color: string): Record<string, unknown> | null => {
+    const media = photoForColor(product.media, color);
+    if (!media) return null;
+    const mediaId = mediaMap[media.assetId];
+    if (mediaId && keptMediaIds.has(mediaId)) return { id: mediaId };
+    const fresh = newFiles.find((item) => item.assetId === media.assetId);
+    return fresh ? fresh.file : null;
+  };
+
   const variants = product.variants.map((variant) => {
     const current = existingVariantBySku.get(variant.sku);
     const input: Record<string, unknown> = {
@@ -232,11 +263,15 @@ function buildProductSetInput({ product, existing, mediaMap, signedUrls, stock, 
       taxable: true,
       inventoryItem: { tracked: true, requiresShipping: true },
     };
+    const fileForColor = colorFile(variant.color);
+    if (fileForColor) input.file = fileForColor;
     if (current) {
       input.id = current.id;
-      // Variantfoto (bijvoorbeeld in Shopify gekoppeld aan een kleur) laten staan.
+      // Geen kleurfoto in Stitch: de variantfoto die in Shopify is gekozen laten staan.
       const currentFile = current.media?.nodes[0]?.id;
-      if (currentFile && keptMediaIds.has(currentFile)) input.file = { id: currentFile };
+      if (!fileForColor && currentFile && keptMediaIds.has(currentFile)) {
+        input.file = { id: currentFile };
+      }
     } else {
       input.inventoryQuantities = [
         {
@@ -249,19 +284,6 @@ function buildProductSetInput({ product, existing, mediaMap, signedUrls, stock, 
     return input;
   });
 
-  const files = [
-    ...keptMedia.map((media) => ({ id: media.id })),
-    ...newMedia
-      .filter((media) => signedUrls.has(media.assetId))
-      .map((media, index) => ({
-        originalSource: signedUrls.get(media.assetId),
-        alt: product.name,
-        contentType: "IMAGE",
-        filename: `${slugify(product.name)}-${product.code.toLowerCase()}-${index + 1}.${
-          media.path.split(".").pop()?.toLowerCase() || "png"
-        }`,
-      })),
-  ];
 
   const sizes = product.sizes;
   const input: Record<string, unknown> = {
