@@ -104,6 +104,11 @@ function normalizeArticle(
   };
 }
 
+// Staat standaard in het veld en is per packshot aan te passen. "Zonder
+// zichtbaar lichaam" hoort erbij: de vaste prompt laat paspop en lichaam weg.
+const DEFAULT_PACKSHOT_INSTRUCTIONS =
+  "Neem de rondingen van een vrouwelijk lichaam mee in de pasvorm van het kledingstuk, zonder dat er een lichaam of paspop zichtbaar is. De naam en tekst in het label mogen niet worden aangepast: neem die exact over van de originele foto.";
+
 export function ProductStudioClient() {
   const fileInputRef =
     useRef<HTMLInputElement>(null);
@@ -123,7 +128,7 @@ export function ProductStudioClient() {
   );
   const [side, setSide] = useState("FRONT");
   const [instructions, setInstructions] =
-    useState("");
+    useState(DEFAULT_PACKSHOT_INSTRUCTIONS);
 
   const [sourceFile, setSourceFile] =
     useState<File | null>(null);
@@ -580,6 +585,7 @@ export function ProductStudioClient() {
 
                 <textarea
                   className={styles.textarea}
+                  rows={5}
                   value={instructions}
                   onChange={(event) => {
                     setInstructions(
