@@ -16,15 +16,19 @@ import {
   type OutfitArticle,
 } from "@/lib/ai-studio/model-studio";
 import {
+  COMPLETE_FILTERS,
   filterLibrary,
   hasPhoto,
   libraryEntries,
+  missingLabel,
+  type CompleteFilter,
   PHOTO_FILTERS,
   STATUS_FILTERS,
   type LibraryArticle,
   type PhotoFilter,
   type StatusFilter,
 } from "@/lib/media/library-overview";
+import { sameColorName } from "@/lib/ai-studio/photo-color";
 import styles from "./library-overview.module.css";
 
 const PAGE_SIZE = 25;
@@ -35,6 +39,8 @@ type OverviewAsset = {
   articleCode: string;
   articleName: string;
   type: string;
+  pose: string;
+  colorName: string;
   status: string;
   outfitArticles: OutfitArticle[];
   resultUrl: string | null;
@@ -81,6 +87,8 @@ function normalizeAsset(
     articleCode,
     articleName,
     type: text(row.type) || "PRODUCT_SHOT",
+    pose: text(row.pose),
+    colorName: text(row.colorName),
     status: text(row.status),
     outfitArticles: parseOutfitArticles(
       row.outfitArticles,
@@ -101,6 +109,27 @@ function normalizeAsset(
   };
 }
 
+/** Zonder kleuren waarvan geen enkele maat wordt gemaakt. */
+function producedColors(row: Record<string, unknown>) {
+  const variants = (Array.isArray(row.variants) ? row.variants : []) as {
+    color?: unknown;
+    notProduced?: unknown;
+  }[];
+
+  return (Array.isArray(row.colors) ? row.colors : [])
+    .map(text)
+    .filter((color) => {
+      const sizes = variants.filter((variant) =>
+        sameColorName(text(variant.color), color),
+      );
+      return (
+        color &&
+        (sizes.length === 0 ||
+          sizes.some((variant) => variant.notProduced !== true))
+      );
+    });
+}
+
 function normalizeArticle(value: unknown): LibraryArticle | null {
   const row = (value ?? {}) as Record<string, unknown>;
   const id = text(row.id);
@@ -111,6 +140,7 @@ function normalizeArticle(value: unknown): LibraryArticle | null {
         code: text(row.code),
         name: text(row.name),
         status: text(row.status) || "Actief",
+        colors: producedColors(row),
       }
     : null;
 }
@@ -206,6 +236,8 @@ export function AiAssetLibraryOverviewClient() {
     useState<StatusFilter>("Alle");
   const [photo, setPhoto] =
     useState<PhotoFilter>("Alle");
+  const [complete, setComplete] =
+    useState<CompleteFilter>("Alle");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -274,6 +306,11 @@ export function AiAssetLibraryOverviewClient() {
           setStatus(
             STATUS_FILTERS.find((option) => option === params.get("status")) ??
               "Alle",
+          );
+          setComplete(
+            COMPLETE_FILTERS.find(
+              (option) => option === params.get("compleet"),
+            ) ?? "Alle",
           );
           setPhoto(
             PHOTO_FILTERS.find((option) => option === params.get("foto")) ??
@@ -355,22 +392,25 @@ export function AiAssetLibraryOverviewClient() {
   );
 
   const filteredEntries = useMemo(
-    () => filterLibrary(entries, { status, photo, query }),
-    [entries, status, photo, query],
+    () => filterLibrary(entries, { status, photo, complete, query }),
+    [entries, status, photo, complete, query],
   );
 
   /** Bewaart de keuze in het adres, zodat terugkomen dezelfde lijst geeft. */
   function chooseFilter(
     nextStatus: StatusFilter,
     nextPhoto: PhotoFilter,
+    nextComplete: CompleteFilter,
   ) {
     setStatus(nextStatus);
     setPhoto(nextPhoto);
+    setComplete(nextComplete);
     setPage(1);
 
     const params = new URLSearchParams();
     if (nextStatus !== "Alle") params.set("status", nextStatus);
     if (nextPhoto !== "Alle") params.set("foto", nextPhoto);
+    if (nextComplete !== "Alle") params.set("compleet", nextComplete);
     const search = params.toString();
     window.history.replaceState(
       null,
@@ -470,7 +510,7 @@ export function AiAssetLibraryOverviewClient() {
                 option === status ? styles.filterActive : ""
               }`}
               aria-pressed={option === status}
-              onClick={() => chooseFilter(option, photo)}
+              onClick={() => chooseFilter(option, photo, complete)}
             >
               {option === "Alle" ? "Alle statussen" : option}
               <span>
@@ -478,6 +518,7 @@ export function AiAssetLibraryOverviewClient() {
                   filterLibrary(entries, {
                     status: option,
                     photo,
+                    complete,
                     query,
                   }).length
                 }
@@ -499,7 +540,7 @@ export function AiAssetLibraryOverviewClient() {
                 option === photo ? styles.filterActive : ""
               }`}
               aria-pressed={option === photo}
-              onClick={() => chooseFilter(status, option)}
+              onClick={() => chooseFilter(status, option, complete)}
             >
               {option === "Alle" ? "Met en zonder foto" : option}
               <span>
@@ -507,6 +548,7 @@ export function AiAssetLibraryOverviewClient() {
                   filterLibrary(entries, {
                     status,
                     photo: option,
+                    complete,
                     query,
                   }).length
                 }
@@ -514,6 +556,48 @@ export function AiAssetLibraryOverviewClient() {
             </button>
           ))}
         </div>
+
+        <div
+          className={styles.filterGroup}
+          role="group"
+          aria-label="Foto's per kleur compleet"
+        >
+          {COMPLETE_FILTERS.map((option) => (
+            <button
+              key={option}
+              type="button"
+              className={`${styles.filterButton} ${
+                option === complete ? styles.filterActive : ""
+              }`}
+              aria-pressed={option === complete}
+              onClick={() => chooseFilter(status, photo, option)}
+            >
+              {option !== "Alle" && (
+                <i
+                  className={`${styles.statusDot} ${
+                    option === "Compleet" ? styles.dotComplete : styles.dotMissing
+                  }`}
+                />
+              )}
+              {option === "Alle" ? "Compleet en onvolledig" : option}
+              <span>
+                {
+                  filterLibrary(entries, {
+                    status,
+                    photo,
+                    complete: option,
+                    query,
+                  }).length
+                }
+              </span>
+            </button>
+          ))}
+        </div>
+
+        <p className={styles.filterNote}>
+          Groen: van elke kleur is een goedgekeurde packshot van de voor- en
+          achterkant. Rood: er mist er nog minstens één.
+        </p>
 
         {uploadsFailed && (
           <p className={styles.filterNote}>
@@ -666,6 +750,36 @@ export function AiAssetLibraryOverviewClient() {
                         ` · ${entry.status}`}
                     </span>
                   </div>
+
+                  {entry.photos && (
+                    <div className={styles.photoStatus}>
+                      <strong>
+                        <i
+                          className={`${styles.statusDot} ${
+                            entry.photos.complete
+                              ? styles.dotComplete
+                              : styles.dotMissing
+                          }`}
+                        />
+                        {entry.photos.needed === 0
+                          ? "Nog geen kleuren ingevuld"
+                          : entry.photos.complete
+                            ? "Compleet"
+                            : `${entry.photos.present} van ${entry.photos.needed} foto's`}
+                      </strong>
+                      {entry.photos.missing.map((item) => (
+                        <span key={item.color}>{missingLabel(item)}</span>
+                      ))}
+                      {!entry.photos.complete &&
+                        entry.photos.withoutColor > 0 && (
+                          <em>
+                            {entry.photos.withoutColor === 1
+                              ? "1 foto heeft nog geen kleur"
+                              : `${entry.photos.withoutColor} foto's hebben nog geen kleur`}
+                          </em>
+                        )}
+                    </div>
+                  )}
 
                   <div className={styles.meta}>
                     <span>

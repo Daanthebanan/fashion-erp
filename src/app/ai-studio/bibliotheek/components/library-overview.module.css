@@ -367,3 +367,49 @@
   color: #6a798d;
   font-size: 13px;
 }
+
+.statusDot {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border-radius: 50%;
+}
+
+.dotComplete {
+  background: #1f9d55;
+}
+
+.dotMissing {
+  background: #d13b3b;
+}
+
+.photoStatus {
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  color: #51627b;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.photoStatus strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #172b45;
+  font-size: 13px;
+}
+
+.photoStatus em {
+  color: #6a798d;
+}
+
+/* Kaarten in een rij zijn even hoog; het aantal en de link staan onderaan. */
+.card {
+  grid-template-rows: auto 1fr;
+}
+
+.content {
+  grid-template-rows: auto 1fr auto;
+}
