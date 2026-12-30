@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { correctGeneratedColor } from "@/lib/ai-studio/correct-color-server";
 import { recolorHexFromPreset } from "@/lib/ai-studio/recolor";
 import { listModelPhotoPaths } from "@/lib/ai-studio/server";
 import {
@@ -993,10 +994,14 @@ export async function POST(
       );
     }
 
-    const imageBuffer = Buffer.from(
+    const generatedBuffer = Buffer.from(
       imageBase64,
       "base64",
     );
+    const imageBuffer =
+      recolor && recolorHex
+        ? await correctGeneratedColor(generatedBuffer, recolorHex)
+        : generatedBuffer;
 
     const resultPath = [
       organizationId,

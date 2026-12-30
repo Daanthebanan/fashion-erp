@@ -311,6 +311,58 @@ export function recolorGarment(
   return result;
 }
 
+/** Kleiner verschil zie je niet; groter dan MAX is geen kleine afwijking meer. */
+const MIN_CORRECTION = 0.004;
+const MAX_CORRECTION = 0.16;
+
+/**
+ * Zet de stof van een gegenereerde foto precies op de gevraagde kleur. Anders
+ * dan recolorGarment verandert dit alleen de kleine afwijking van de AI: licht,
+ * schaduw en details in een andere kleur blijven zoals ze zijn. Geeft null als
+ * er niets te corrigeren is, of als de foto te ver afwijkt om te vertrouwen.
+ */
+export function correctGarmentColor(
+  { pixels, mask, lab, reference }: GarmentAnalysis,
+  hex: string,
+) {
+  const target = rgbToLab(...hexToRgb(hex));
+  const shiftA = target[1] - reference[1];
+  const shiftB = target[2] - reference[2];
+  const difference = Math.hypot(target[0] - reference[0], shiftA, shiftB);
+  if (difference < MIN_CORRECTION || difference > MAX_CORRECTION) return null;
+
+  const result = new Uint8ClampedArray(pixels);
+  const from = Math.min(0.999, Math.max(0.001, reference[0]));
+  const to = Math.min(0.999, Math.max(0.001, target[0]));
+
+  for (let pixel = 0; pixel < mask.length; pixel += 1) {
+    if (mask[pixel] === 0) continue;
+    const L = lab[pixel * 3];
+    const a = lab[pixel * 3 + 1];
+    const b = lab[pixel * 3 + 2];
+    const distance = Math.hypot(
+      (a - reference[1]) * 2,
+      (b - reference[2]) * 2,
+      (L - reference[0]) * 0.6,
+    );
+    const edge = Math.min(1, Math.max(0, (distance - 0.2) / 0.15));
+    const weight = 1 - edge * edge * (3 - 2 * edge);
+    if (weight === 0) continue;
+
+    // Rekt de lichtverdeling op; zwart blijft zwart en wit blijft wit.
+    const newL = L <= from ? (L * to) / from : 1 - ((1 - L) * (1 - to)) / (1 - from);
+    writeLab(
+      result,
+      pixel * 4,
+      L + (newL - L) * weight,
+      a + shiftA * weight,
+      b + shiftB * weight,
+    );
+  }
+
+  return result;
+}
+
 const RECOLOR_PRESET = "Kleurvariant";
 
 /** De gekozen kleur staat in de stijlnaam, zodat die in de Bibliotheek terug te zien is. */
