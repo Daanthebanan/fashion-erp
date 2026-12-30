@@ -1,4 +1,10 @@
 import { NextResponse } from "next/server";
+import {
+  MODEL_FEEDBACK_START,
+  nextVersionInstructions,
+  PACKSHOT_FEEDBACK_START,
+  PACKSHOT_INSTRUCTION_ALREADY_APPLIED,
+} from "@/lib/ai-studio/review-instructions";
 import { createClient } from "@/lib/supabase/server";
 
 class ApiError extends Error {
@@ -84,8 +90,6 @@ async function getContext() {
   };
 }
 
-const MODEL_FEEDBACK_START =
-  "Create a new version based on the previous generated fashion photo.";
 
 export async function POST(
   request: Request,
@@ -173,7 +177,10 @@ export async function POST(
     const feedbackPrompt = [
       sourceJob.job_type === "MODEL_SHOT"
         ? MODEL_FEEDBACK_START
-        : "Create a new version based on the previous generated packshot.",
+        : PACKSHOT_FEEDBACK_START,
+      sourceJob.job_type === "MODEL_SHOT"
+        ? ""
+        : PACKSHOT_INSTRUCTION_ALREADY_APPLIED,
       "Preserve every product detail that was not explicitly mentioned.",
       positivePoints.length
         ? `Keep unchanged: ${positivePoints.join(", ")}.`
@@ -204,17 +211,12 @@ export async function POST(
           job_type: sourceJob.job_type,
           status: "CONCEPT",
           preset_name: sourceJob.preset_name,
-          // Bij een modelfoto blijft de oorspronkelijke instructie (zoals een
-          // eigen locatie) gelden; de feedback komt erbij.
-          instructions:
-            sourceJob.job_type === "MODEL_SHOT" &&
-            sourceJob.instructions
-              ? // Eerdere feedback zit al in de vorige foto; opnieuw meesturen
-                // zou bijvoorbeeld "strakker" elke ronde versterken.
-                `${String(sourceJob.instructions)
-                  .split(MODEL_FEEDBACK_START)[0]
-                  .trim()}\n${feedbackPrompt}`.trim()
-              : feedbackPrompt,
+          // De oorspronkelijke instructie blijft gelden; de feedback komt erbij.
+          instructions: nextVersionInstructions(
+            sourceJob.job_type,
+            sourceJob.instructions,
+            feedbackPrompt,
+          ),
           source_bucket:
             sourceJob.result_bucket ??
             sourceJob.source_bucket,
