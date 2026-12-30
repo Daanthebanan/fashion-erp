@@ -1,4 +1,9 @@
 import { NextResponse } from "next/server";
+import {
+  ensurePrimaryImages,
+  jobFiles,
+  removeUnusedFiles,
+} from "@/lib/media/server/delete-photo";
 import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -95,55 +100,6 @@ function errorResponse(error: unknown) {
   );
 }
 
-function collectStorageObjects(row: DatabaseRow) {
-  const candidates = [
-    {
-      bucket:
-        asString(row.source_bucket) ||
-        "ai-studio",
-      path: asString(row.source_path),
-    },
-    {
-      bucket:
-        asString(row.processed_source_bucket) ||
-        "ai-studio",
-      path: asString(
-        row.processed_source_path,
-      ),
-    },
-    {
-      bucket:
-        asString(row.result_bucket) ||
-        "ai-studio",
-      path: asString(row.result_path),
-    },
-    {
-      bucket:
-        asString(row.output_bucket) ||
-        "ai-studio",
-      path: asString(row.output_path),
-    },
-  ];
-
-  const unique = new Map<
-    string,
-    { bucket: string; path: string }
-  >();
-
-  for (const candidate of candidates) {
-    if (!candidate.bucket || !candidate.path) {
-      continue;
-    }
-
-    unique.set(
-      `${candidate.bucket}::${candidate.path}`,
-      candidate,
-    );
-  }
-
-  return [...unique.values()];
-}
-
 export async function DELETE(
   _request: Request,
   context: {
@@ -188,27 +144,52 @@ export async function DELETE(
     const row =
       job as unknown as DatabaseRow;
 
-    // Een modelfoto staat mogelijk in het Media Center van meerdere
-    // artikelen; haal die koppelingen weg voordat het bestand verdwijnt.
-    if (asString(row.job_type) === "MODEL_SHOT") {
+    // De foto kan in het Media Center van een of meer artikelen staan. Zonder
+    // dit blijft daar een lege plek achter.
+    const { data: assets, error: assetsError } =
       await supabase
         .from("media_assets")
-        .delete()
+        .select("id")
         .eq("organization_id", organizationId)
         .eq("ai_job_id", jobId);
+
+    if (assetsError) {
+      throw new ApiError(assetsError.message, 500);
     }
 
-    for (const object of collectStorageObjects(
-      row,
-    )) {
-      const { error } = await supabase.storage
-        .from(object.bucket)
-        .remove([object.path]);
+    const assetIds = (assets ?? []).map((asset) =>
+      asString(asset.id),
+    );
+    let productIds: string[] = [];
 
-      if (error) {
-        console.error(
-          `AI-bestand verwijderen mislukt (${object.path}):`,
-          error.message,
+    if (assetIds.length > 0) {
+      const { data: links, error: linksError } =
+        await supabase
+          .from("media_asset_links")
+          .select("entity_id")
+          .eq("organization_id", organizationId)
+          .eq("entity_type", "PRODUCT")
+          .in("asset_id", assetIds);
+
+      if (linksError) {
+        throw new ApiError(linksError.message, 500);
+      }
+
+      productIds = (links ?? []).map((link) =>
+        asString(link.entity_id),
+      );
+
+      const { error: deleteAssetsError } =
+        await supabase
+          .from("media_assets")
+          .delete()
+          .eq("organization_id", organizationId)
+          .in("id", assetIds);
+
+      if (deleteAssetsError) {
+        throw new ApiError(
+          deleteAssetsError.message,
+          500,
         );
       }
     }
@@ -226,6 +207,18 @@ export async function DELETE(
         500,
       );
     }
+
+    await removeUnusedFiles(
+      supabase,
+      organizationId,
+      jobFiles(row),
+    );
+
+    await ensurePrimaryImages(
+      supabase,
+      organizationId,
+      productIds,
+    );
 
     return NextResponse.json({
       deleted: true,

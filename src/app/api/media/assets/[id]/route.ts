@@ -1,4 +1,9 @@
 import { NextResponse } from "next/server";
+import {
+  ensurePrimaryImages,
+  jobFiles,
+  removeUnusedFiles,
+} from "@/lib/media/server/delete-photo";
 import { createClient } from "@/lib/supabase/server";
 
 class ApiError extends Error {
@@ -90,77 +95,6 @@ function errorResponse(error: unknown) {
   );
 }
 
-async function ensurePrimaryImages(
-  supabase: Awaited<
-    ReturnType<typeof createClient>
-  >,
-  organizationId: string,
-  productIds: string[],
-) {
-  for (const productId of [
-    ...new Set(productIds.filter(Boolean)),
-  ]) {
-    const { data: currentPrimary } =
-      await supabase
-        .from("media_asset_links")
-        .select("id")
-        .eq("organization_id", organizationId)
-        .eq("entity_type", "PRODUCT")
-        .eq("entity_id", productId)
-        .eq("is_primary", true)
-        .limit(1)
-        .maybeSingle();
-
-    if (currentPrimary) {
-      continue;
-    }
-
-    const { data: replacement, error } =
-      await supabase
-        .from("media_asset_links")
-        .select("id")
-        .eq("organization_id", organizationId)
-        .eq("entity_type", "PRODUCT")
-        .eq("entity_id", productId)
-        .order("sort_order", {
-          ascending: true,
-        })
-        .order("created_at", {
-          ascending: true,
-        })
-        .limit(1)
-        .maybeSingle();
-
-    if (error) {
-      throw new ApiError(
-        error.message,
-        500,
-      );
-    }
-
-    if (!replacement) {
-      continue;
-    }
-
-    const { error: updateError } =
-      await supabase
-        .from("media_asset_links")
-        .update({
-          is_primary: true,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("organization_id", organizationId)
-        .eq("id", replacement.id);
-
-    if (updateError) {
-      throw new ApiError(
-        updateError.message,
-        500,
-      );
-    }
-  }
-}
-
 export async function DELETE(
   request: Request,
   context: {
@@ -231,7 +165,7 @@ export async function DELETE(
       await supabase
         .from("media_assets")
         .select(
-          "storage_bucket, storage_path",
+          "storage_bucket, storage_path, ai_job_id",
         )
         .eq("organization_id", organizationId)
         .eq("id", assetId)
@@ -279,16 +213,29 @@ export async function DELETE(
       )
       .filter(Boolean);
 
-    const { error: storageError } =
-      await supabase.storage
-        .from(asset.storage_bucket)
-        .remove([asset.storage_path]);
+    // Hoort de foto bij een AI-versie, dan verdwijnt die versie ook; anders
+    // blijft in de Bibliotheek een versie zonder afbeelding achter.
+    const jobId = asString(asset.ai_job_id);
+    const files = [
+      { bucket: asset.storage_bucket, path: asset.storage_path },
+    ];
 
-    if (storageError) {
-      throw new ApiError(
-        "Het afbeeldingsbestand kon niet worden verwijderd.",
-        500,
-      );
+    if (jobId) {
+      const { data: job, error: jobError } =
+        await supabase
+          .from("ai_studio_jobs")
+          .select("*")
+          .eq("organization_id", organizationId)
+          .eq("id", jobId)
+          .maybeSingle();
+
+      if (jobError) {
+        throw new ApiError(jobError.message, 500);
+      }
+
+      if (job) {
+        files.push(...jobFiles(job));
+      }
     }
 
     const { error: deleteError } =
@@ -304,6 +251,28 @@ export async function DELETE(
         500,
       );
     }
+
+    if (jobId) {
+      const { error: deleteJobError } =
+        await supabase
+          .from("ai_studio_jobs")
+          .delete()
+          .eq("organization_id", organizationId)
+          .eq("id", jobId);
+
+      if (deleteJobError) {
+        throw new ApiError(
+          deleteJobError.message,
+          500,
+        );
+      }
+    }
+
+    await removeUnusedFiles(
+      supabase,
+      organizationId,
+      files,
+    );
 
     await ensurePrimaryImages(
       supabase,
