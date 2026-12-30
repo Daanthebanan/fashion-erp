@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { nextPackshotSortOrder } from "@/lib/media/server/packshot-order";
 import {
   createMediaAssetLink,
   createAndLinkMediaAsset,
@@ -125,30 +126,6 @@ async function getApiContext(): Promise<ApiContext> {
       ? preferredOrganizationId
       : organizationIds[0],
   };
-}
-
-/**
- * Plaats voor een extra packshot: achter de packshots die er al staan en
- * voor de modelfoto's (volgorde 10).
- */
-async function nextPackshotSortOrder(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  organizationId: string,
-  articleId: string,
-) {
-  const { data, error } = await supabase
-    .from("media_asset_links")
-    .select("sort_order")
-    .eq("organization_id", organizationId)
-    .eq("entity_type", "PRODUCT")
-    .eq("entity_id", articleId)
-    .eq("role", "PACKSHOT")
-    .order("sort_order", { ascending: false })
-    .limit(1);
-
-  if (error) throw new ApiError(error.message, 500);
-
-  return Math.min(9, Number(data?.[0]?.sort_order ?? 0) + 1);
 }
 
 async function syncPackshotToMediaCenter({

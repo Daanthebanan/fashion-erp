@@ -6,6 +6,7 @@ import {
   useEffect,
   useMemo,
   useState,
+  type ReactNode,
 } from "react";
 import {
   expandOutfitAssets,
@@ -23,6 +24,7 @@ import {
 } from "@/lib/ai-studio/photo-color";
 import { recolorHexFromPreset } from "@/lib/ai-studio/recolor";
 import { PackshotReview } from "./PackshotReview";
+import { MoveToArticle, type MovedPhoto } from "./MoveToArticle";
 import styles from "./article-media-library.module.css";
 
 type AiAssetJob = {
@@ -306,7 +308,7 @@ export function AiAssetLibraryClient({
   );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState<ReactNode>("");
   const [pendingAction, setPendingAction] =
     useState<PendingAction>(null);
   const [deletingId, setDeletingId] =
@@ -779,6 +781,32 @@ export function AiAssetLibraryClient({
     } finally {
       setDeletingId(null);
     }
+  }
+
+  async function handleMoved(
+    asset: AiAssetJob,
+    moved: MovedPhoto,
+  ) {
+    await loadJobs();
+    setMessage(
+      <>
+        De foto staat nu bij{" "}
+        <Link
+          href={`/ai-studio/bibliotheek/${encodeURIComponent(moved.articleId)}`}
+        >
+          {moved.articleName} (versie {moved.versionNumber})
+        </Link>
+        .
+        {moved.colorCleared &&
+          ` ${moved.articleName} heeft geen kleur ${asset.colorName}; vul de kleur daar opnieuw in.`}
+        {moved.wasPrimary &&
+          (moved.promoted
+            ? ` De volgende packshot is nu de hoofdafbeelding van ${asset.articleName}.`
+            : ` ${asset.articleName} heeft nu geen hoofdafbeelding meer.`)}
+        {moved.modelShots > 0 &&
+          ` Let op: ${moved.modelShots} modelfoto('s) met deze packshot staan nog bij ${asset.articleName}.`}
+      </>,
+    );
   }
 
   function toggleGroup(key: string) {
@@ -1516,6 +1544,25 @@ export function AiAssetLibraryClient({
                                       ? "Markeer als voorkant"
                                       : "Markeer als achterkant"}
                                   </button>
+                                )}
+
+                                {asset.type ===
+                                  "PRODUCT_SHOT" && (
+                                  <MoveToArticle
+                                    jobId={asset.id}
+                                    articleId={
+                                      asset.articleId
+                                    }
+                                    isPrimary={
+                                      asset.isPrimary
+                                    }
+                                    onMoved={(moved) =>
+                                      void handleMoved(
+                                        asset,
+                                        moved,
+                                      )
+                                    }
+                                  />
                                 )}
 
                                 {!approved && (

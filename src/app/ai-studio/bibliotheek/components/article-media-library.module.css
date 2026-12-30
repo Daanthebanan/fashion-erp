@@ -543,3 +543,25 @@
   border: 1px solid rgba(0, 0, 0, 0.18);
   border-radius: 3px;
 }
+
+.moveBox {
+  display: grid;
+  width: 100%;
+  gap: 10px;
+  border: 1px solid #d5deea;
+  border-radius: 10px;
+  background: #f7f9fc;
+  padding: 12px;
+}
+
+.moveBox p {
+  margin: 0;
+  color: #51627b;
+  font-size: 13px;
+}
+
+.message a {
+  color: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+}
