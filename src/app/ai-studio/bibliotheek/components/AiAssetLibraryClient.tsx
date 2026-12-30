@@ -66,6 +66,8 @@ type ApprovalResponse = {
   isPrimary: boolean;
   isColorPrimary?: boolean;
   approvedAt: string | null;
+  /** Bij intrekken: staat nog als hoofdafbeelding op het artikel. */
+  keptOnProduct?: boolean;
 };
 
 type PendingActionType =
@@ -547,11 +549,15 @@ export function AiAssetLibraryClient({
         );
       } else if (approved) {
         setMessage(
-          `${asset.articleCode} v${asset.versionNumber} is toegevoegd aan de galerij.`,
+          `${asset.articleCode} v${asset.versionNumber} is toegevoegd aan het product.`,
+        );
+      } else if ((body as ApprovalResponse).keptOnProduct) {
+        setMessage(
+          `Goedkeuring van ${asset.articleCode} v${asset.versionNumber} is ingetrokken. De foto is nog de hoofdafbeelding van het artikel; kies eerst een andere hoofdafbeelding om hem weg te halen.`,
         );
       } else {
         setMessage(
-          `Goedkeuring van ${asset.articleCode} v${asset.versionNumber} is ingetrokken.`,
+          `${asset.articleCode} v${asset.versionNumber} is van het product gehaald.`,
         );
       }
     } catch (caughtError) {
@@ -1518,7 +1524,7 @@ export function AiAssetLibraryClient({
                                     )}
                                   >
                                     Toevoegen aan
-                                    galerij
+                                    product
                                   </button>
                                 )}
 
@@ -1563,7 +1569,7 @@ export function AiAssetLibraryClient({
                                       asset.id,
                                     )}
                                   >
-                                    Uit galerij halen
+                                    Van product halen
                                   </button>
                                 )}
                               </div>

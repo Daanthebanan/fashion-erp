@@ -24,6 +24,8 @@ type PackshotGeneratorProps = {
   jobId: string;
   articleName: string;
   colorName: string;
+  /** Achterkant: dan ligt toevoegen meer voor de hand dan hoofdafbeelding. */
+  isBack: boolean;
 };
 
 function readErrorMessage(
@@ -47,6 +49,7 @@ export function PackshotGenerator({
   jobId,
   articleName,
   colorName,
+  isBack,
 }: PackshotGeneratorProps) {
   const [isGenerating, setIsGenerating] =
     useState(false);
@@ -201,6 +204,7 @@ export function PackshotGenerator({
             articleId={result.articleId}
             articleCode={result.articleCode}
             colorName={colorName}
+            isBack={isBack}
             sourceUrl={result.sourceUrl}
             resultUrl={result.resultUrl}
           />

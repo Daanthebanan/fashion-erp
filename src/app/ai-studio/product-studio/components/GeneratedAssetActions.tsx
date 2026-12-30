@@ -9,6 +9,7 @@ type Props = {
   articleId: string;
   articleCode: string;
   colorName: string;
+  isBack: boolean;
   sourceUrl: string | null;
   resultUrl: string | null;
 };
@@ -35,6 +36,7 @@ export function GeneratedAssetActions({
   articleId,
   articleCode,
   colorName,
+  isBack,
   sourceUrl,
   resultUrl,
 }: Props) {
@@ -45,7 +47,7 @@ export function GeneratedAssetActions({
   const [error, setError] = useState("");
 
   async function approve(
-    makePrimary: boolean,
+    as: "primary" | "color" | "extra",
   ) {
     setIsApproving(true);
     setError("");
@@ -60,8 +62,8 @@ export function GeneratedAssetActions({
           },
           body: JSON.stringify({
             approved: true,
-            makePrimary,
-            makeColorPrimary: !makePrimary,
+            makePrimary: as === "primary",
+            makeColorPrimary: as === "color",
           }),
         },
       );
@@ -126,7 +128,7 @@ export function GeneratedAssetActions({
             <button
               type="button"
               className={styles.secondaryButton}
-              onClick={() => void approve(false)}
+              onClick={() => void approve("color")}
               disabled={isApproving}
               title="De hoofdafbeelding van het artikel blijft zoals hij is."
             >
@@ -136,8 +138,22 @@ export function GeneratedAssetActions({
 
           <button
             type="button"
-            className={styles.primaryButton}
-            onClick={() => void approve(true)}
+            className={
+              isBack ? styles.primaryButton : styles.secondaryButton
+            }
+            onClick={() => void approve("extra")}
+            disabled={isApproving}
+            title="Komt als extra foto achter de bestaande packshots. De hoofdafbeelding blijft zoals hij is."
+          >
+            Toevoegen aan product
+          </button>
+
+          <button
+            type="button"
+            className={
+              isBack ? styles.secondaryButton : styles.primaryButton
+            }
+            onClick={() => void approve("primary")}
             disabled={isApproving}
           >
             {isApproving

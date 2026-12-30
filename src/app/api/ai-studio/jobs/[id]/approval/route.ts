@@ -127,19 +127,46 @@ async function getApiContext(): Promise<ApiContext> {
   };
 }
 
-async function syncPrimaryAssetToMediaCenter({
+/**
+ * Plaats voor een extra packshot: achter de packshots die er al staan en
+ * voor de modelfoto's (volgorde 10).
+ */
+async function nextPackshotSortOrder(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  organizationId: string,
+  articleId: string,
+) {
+  const { data, error } = await supabase
+    .from("media_asset_links")
+    .select("sort_order")
+    .eq("organization_id", organizationId)
+    .eq("entity_type", "PRODUCT")
+    .eq("entity_id", articleId)
+    .eq("role", "PACKSHOT")
+    .order("sort_order", { ascending: false })
+    .limit(1);
+
+  if (error) throw new ApiError(error.message, 500);
+
+  return Math.min(9, Number(data?.[0]?.sort_order ?? 0) + 1);
+}
+
+async function syncPackshotToMediaCenter({
   supabase,
   organizationId,
   userId,
   job,
   articlePrimary,
+  colorPrimary,
 }: {
   supabase: Awaited<ReturnType<typeof createClient>>;
   organizationId: string;
   userId: string;
   job: Record<string, unknown>;
-  /** false: alleen de hoofdfoto van de kleur. */
+  /** Hoofdfoto van het artikel. */
   articlePrimary: boolean;
+  /** Hoofdfoto van de kleur. Beide false: een extra foto bij het artikel. */
+  colorPrimary: boolean;
 }) {
   const color = currentPhotoColor(job.color_id, job.color_name, []);
   const hasColor = photoColorKey(color) !== "";
@@ -206,8 +233,12 @@ async function syncPrimaryAssetToMediaCenter({
         entityId: articleId,
         role: "PACKSHOT",
         isPrimary: articlePrimary,
-        sortOrder: articlePrimary ? 0 : 5,
-        ...(hasColor ? { color, isColorPrimary: true } : {}),
+        sortOrder: articlePrimary
+          ? 0
+          : colorPrimary
+            ? 5
+            : await nextPackshotSortOrder(supabase, organizationId, articleId),
+        ...(hasColor ? { color, isColorPrimary: colorPrimary } : {}),
       },
     );
 
@@ -237,8 +268,14 @@ async function syncPrimaryAssetToMediaCenter({
         role: "PACKSHOT",
         // Is dit al de hoofdfoto van het artikel, dan blijft dat zo.
         isPrimary: articlePrimary || Boolean(currentLink?.is_primary),
-        sortOrder: articlePrimary ? 0 : Number(currentLink?.sort_order ?? 5),
-        ...(hasColor ? { color, isColorPrimary: true } : {}),
+        sortOrder: articlePrimary
+          ? 0
+          : currentLink
+            ? Number(currentLink.sort_order ?? 0)
+            : colorPrimary
+              ? 5
+              : await nextPackshotSortOrder(supabase, organizationId, articleId),
+        ...(hasColor ? { color, isColorPrimary: colorPrimary } : {}),
       },
     });
   }
@@ -393,8 +430,41 @@ async function syncModelShotToMediaCenter({
   return assetId;
 }
 
+/**
+ * Bij intrekken gaat een packshot weer van het artikel af. Is hij daar de
+ * hoofdafbeelding, dan blijft hij staan tot er een andere is gekozen.
+ */
+async function removePackshotFromMediaCenter(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  organizationId: string,
+  jobId: string,
+) {
+  const { data: assets, error } = await supabase
+    .from("media_assets")
+    .select("id")
+    .eq("organization_id", organizationId)
+    .eq("ai_job_id", jobId);
+  if (error) throw new ApiError(error.message, 500);
+
+  const assetIds = (assets ?? []).map((asset) => asString(asset.id));
+  if (assetIds.length === 0) return false;
+
+  const { data: primaryLinks, error: primaryError } = await supabase
+    .from("media_asset_links")
+    .select("id")
+    .eq("organization_id", organizationId)
+    .in("asset_id", assetIds)
+    .eq("is_primary", true)
+    .limit(1);
+  if (primaryError) throw new ApiError(primaryError.message, 500);
+  if (primaryLinks && primaryLinks.length > 0) return true;
+
+  await removeJobAssetsFromMediaCenter(supabase, organizationId, jobId);
+  return false;
+}
+
 /** Bij intrekken verdwijnt de modelfoto weer uit het Media Center van de artikelen. */
-async function removeModelShotFromMediaCenter(
+async function removeJobAssetsFromMediaCenter(
   supabase: Awaited<ReturnType<typeof createClient>>,
   organizationId: string,
   jobId: string,
@@ -606,9 +676,9 @@ export async function PATCH(
             asset_status: "APPROVED",
             approved_at: approvedAt,
             approved_by: userId,
-            // Alleen de kleur kiezen verandert de hoofdfoto van het artikel niet.
-            is_primary:
-              makePrimary || (makeColorPrimary && asset.is_primary),
+            // Alleen de kleur kiezen of de foto toevoegen verandert de
+            // hoofdfoto van het artikel niet.
+            is_primary: makePrimary || asset.is_primary,
             ...(makeColorPrimary ? { is_color_primary: true } : {}),
             updated_at: approvedAt,
           })
@@ -634,13 +704,15 @@ export async function PATCH(
           userId,
           job: updatedJob as unknown as Record<string, unknown>,
         });
-      } else if (makePrimary || makeColorPrimary) {
-        mediaAssetId = await syncPrimaryAssetToMediaCenter({
+      } else {
+        mediaAssetId = await syncPackshotToMediaCenter({
           supabase,
           organizationId,
           userId,
           job: updatedJob as unknown as Record<string, unknown>,
           articlePrimary: makePrimary,
+          // Toevoegen haalt een eerder gekozen hoofdfoto van de kleur niet weg.
+          colorPrimary: Boolean(updatedJob.is_color_primary),
         });
       }
 
@@ -666,7 +738,7 @@ export async function PATCH(
     }
 
     if (asset.job_type === "MODEL_SHOT") {
-      await removeModelShotFromMediaCenter(
+      await removeJobAssetsFromMediaCenter(
         supabase,
         organizationId,
         jobId,
@@ -677,6 +749,11 @@ export async function PATCH(
     if (asset.is_color_primary) {
       await clearColorPrimaryLinks(supabase, organizationId, jobId);
     }
+
+    const keptOnProduct =
+      asset.job_type === "MODEL_SHOT"
+        ? false
+        : await removePackshotFromMediaCenter(supabase, organizationId, jobId);
 
     const updatedAt = new Date().toISOString();
 
@@ -721,8 +798,9 @@ export async function PATCH(
       versionNumber: updatedJob.version_number,
       assetStatus: updatedJob.asset_status,
       isPrimary: updatedJob.is_primary,
-        isColorPrimary: Boolean(updatedJob.is_color_primary),
+      isColorPrimary: Boolean(updatedJob.is_color_primary),
       approvedAt: updatedJob.approved_at,
+      keptOnProduct,
     });
   } catch (error) {
     return errorResponse(error);

@@ -769,6 +769,7 @@ export function ProductStudioClient() {
                   savedJob.articleName
                 }
               colorName={savedJob.colorName}
+              isBack={side === "BACK"}
             />
             )}
 
