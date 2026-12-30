@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Topbar } from "@/components/layout/topbar";
+import { NewVersionNotice } from "@/components/layout/new-version-notice";
 import { BusinessDataBootstrap } from "@/components/cloud/business-data-bootstrap";
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -26,6 +27,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <main className="app-content">{children}</main>
       </div>
       </div>
+      <NewVersionNotice />
     </BusinessDataBootstrap>
   );
 }
