@@ -89,26 +89,28 @@ export function BusinessDataBootstrap({ children }: { children: ReactNode }) {
 
         const steps = access?.isAgent ? agentSteps : internalSteps;
 
-        for (const [name, loader] of steps) {
-          try {
-            console.log(`[BusinessDataBootstrap] START: ${name}`);
-            await loader();
-            console.log(`[BusinessDataBootstrap] OK: ${name}`);
-          } catch (error) {
-            console.error(
-              `[BusinessDataBootstrap] FAILED: ${name}`,
-              error,
-            );
+        // Tegelijk: geen van deze stappen heeft een andere nodig, alleen de
+        // rol hierboven moet eerst bekend zijn.
+        await Promise.all(
+          steps.map(async ([name, loader]) => {
+            try {
+              await loader();
+            } catch (error) {
+              console.error(
+                `[BusinessDataBootstrap] FAILED: ${name}`,
+                error,
+              );
 
-            throw new Error(
-              `${name}: ${
-                error instanceof Error
-                  ? error.message
-                  : String(error)
-              }`,
-            );
-          }
-        }
+              throw new Error(
+                `${name}: ${
+                  error instanceof Error
+                    ? error.message
+                    : String(error)
+                }`,
+              );
+            }
+          }),
+        );
 
         if (!cancelled) {
           setStatus("ready");

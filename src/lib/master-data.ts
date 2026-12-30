@@ -1,4 +1,5 @@
 import { isAgentUser } from "@/lib/access-client";
+import { loadSharedStateItems } from "@/lib/shared-state-client";
 
 export type MasterDataEntity =
   | "brands"
@@ -230,19 +231,8 @@ async function persistMasterDataStore(
 }
 
 export async function hydrateMasterData(): Promise<void> {
-  const response = await fetch("/api/shared-state", {
-    method: "GET",
-    cache: "no-store",
-  });
-
-  if (!response.ok) {
-    throw new Error("Stamgegevens konden niet uit Supabase worden geladen.");
-  }
-
-  const payload = (await response.json()) as {
-    items?: Array<{ key?: string; value?: string }>;
-  };
-  const entry = payload.items?.find((item) => item.key === STORAGE_KEY);
+  const items = await loadSharedStateItems();
+  const entry = items.find((item) => item.key === STORAGE_KEY);
 
   // Een agent leest alleen; standaardwaarden aanvullen en terugschrijven
   // gebeurt uitsluitend door de binnendienst.

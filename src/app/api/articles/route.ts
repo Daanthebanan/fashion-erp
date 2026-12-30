@@ -284,7 +284,8 @@ export async function GET() {
       return NextResponse.json(agentCatalogToProducts(data));
     }
 
-    const { organizationId, supabase } = await getApiContext();
+    // De rol hierboven zocht de gebruiker en organisatie al op.
+    const { organizationId, supabase } = access;
     const colorFamilies = await getColorFamilies(supabase);
     const { data, error } = await supabase
       .from("products")

@@ -14,7 +14,9 @@ function parseResponseError(body: unknown, fallback: string) {
   return fallback;
 }
 
-export async function hydrateSharedState(keys: readonly string[]) {
+let pendingItems: Promise<SharedStateItem[]> | null = null;
+
+async function requestSharedStateItems(): Promise<SharedStateItem[]> {
   const response = await fetch("/api/shared-state", {
     method: "GET",
     cache: "no-store",
@@ -31,8 +33,23 @@ export async function hydrateSharedState(keys: readonly string[]) {
     );
   }
 
+  return body?.items ?? [];
+}
+
+/**
+ * Alle gedeelde bedrijfsdata. Wie dit tegelijk vraagt, deelt één verzoek; na
+ * afloop haalt een volgende vraag de gegevens opnieuw op.
+ */
+export function loadSharedStateItems() {
+  pendingItems ??= requestSharedStateItems().finally(() => {
+    pendingItems = null;
+  });
+  return pendingItems;
+}
+
+export async function hydrateSharedState(keys: readonly string[]) {
   const requested = new Set(keys);
-  for (const item of body?.items ?? []) {
+  for (const item of await loadSharedStateItems()) {
     if (
       typeof item.key === "string" &&
       typeof item.value === "string" &&

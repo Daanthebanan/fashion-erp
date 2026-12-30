@@ -205,6 +205,35 @@ async function createSignedSourceUrl(
   return data.signedUrl;
 }
 
+/** Links voor veel bestanden in één keer; een ontbrekend bestand krijgt er geen. */
+async function createSignedUrls(
+  supabase: ApiContext["supabase"],
+  paths: string[],
+) {
+  const unique = [...new Set(paths)];
+  const urls = new Map<string, string>();
+  const chunks: string[][] = [];
+  for (let start = 0; start < unique.length; start += 500) {
+    chunks.push(unique.slice(start, start + 500));
+  }
+
+  await Promise.all(
+    chunks.map(async (chunk) => {
+      const { data, error } = await supabase.storage
+        .from(AI_STUDIO_BUCKET)
+        .createSignedUrls(chunk, 60 * 60);
+      if (error) throw new ApiError(error.message, 500);
+      for (const item of data) {
+        if (item.path && item.signedUrl && !item.error) {
+          urls.set(item.path, item.signedUrl);
+        }
+      }
+    }),
+  );
+
+  return urls;
+}
+
 export async function GET() {
   try {
     const { supabase, organizationId } =
@@ -221,47 +250,39 @@ export async function GET() {
       throw new ApiError(error.message, 500);
     }
 
-    const masterColors = await loadMasterColors(supabase, organizationId);
-    const articleColors = await loadArticleColors(
-      supabase,
-      organizationId,
-      (data ?? []).flatMap((row) => [
-        String(row.article_id ?? ""),
-        ...parseOutfitArticles(row.outfit_articles).map((article) => article.id),
-      ]),
-      masterColors,
-    );
+    const rows = (data ?? []) as unknown as DatabaseRow[];
 
-    const jobs = await Promise.all(
-      (data ?? []).map(async (row) => {
-        const sourcePath = row.source_path
-          ? String(row.source_path)
-          : null;
-
-        const resultPath = row.result_path
-          ? String(row.result_path)
-          : null;
-
-        const [sourceUrl, resultUrl] =
-          await Promise.all([
-            createSignedSourceUrl(
-              supabase,
-              sourcePath,
+    const [urls, { masterColors, articleColors }] = await Promise.all([
+      createSignedUrls(
+        supabase,
+        rows
+          .flatMap((row) => [asString(row.source_path), asString(row.result_path)])
+          .filter(Boolean),
+      ),
+      loadMasterColors(supabase, organizationId).then(async (colors) => ({
+        masterColors: colors,
+        articleColors: await loadArticleColors(
+          supabase,
+          organizationId,
+          rows.flatMap((row) => [
+            String(row.article_id ?? ""),
+            ...parseOutfitArticles(row.outfit_articles).map(
+              (article) => article.id,
             ),
-            createSignedSourceUrl(
-              supabase,
-              resultPath,
-            ),
-          ]);
+          ]),
+          colors,
+        ),
+      })),
+    ]);
 
-        return mapJob(
-          row as unknown as DatabaseRow,
-          sourceUrl,
-          resultUrl,
-          masterColors,
-          articleColors,
-        );
-      }),
+    const jobs = rows.map((row) =>
+      mapJob(
+        row,
+        urls.get(asString(row.source_path)) ?? null,
+        urls.get(asString(row.result_path)) ?? null,
+        masterColors,
+        articleColors,
+      ),
     );
 
     return NextResponse.json(jobs);
