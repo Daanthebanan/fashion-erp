@@ -295,3 +295,13 @@
   margin: 0 0 2px;
   color: var(--text-primary);
 }
+
+.unsuitable {
+  margin-bottom: 12px;
+}
+
+.unsuitable a {
+  color: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+}

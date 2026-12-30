@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { GeneratedAssetActions } from "../../product-studio/components/GeneratedAssetActions";
 import studio from "../../ai-studio.module.css";
@@ -47,6 +48,8 @@ type Packshot = {
   colorName: string;
   presetName: string;
   sourceFileName: string;
+  /** Eigen upload uit het Media Center, geen versie uit AI Studio. */
+  isUpload?: boolean;
   articleColors: Record<string, PhotoColor[]>;
 };
 
@@ -61,6 +64,8 @@ type Result = {
 };
 
 const PREVIEW_SIZE = 900;
+// Gelijk aan MAX_RECOLOR_SIZE op de server; packshots uit AI Studio zijn kleiner.
+const FULL_SIZE = 2048;
 
 const RECOLOR_EVERYTHING =
   "Laat ook knopen, biezen en andere details in de gekozen kleur meekleuren, maar houd het label zoals het is.";
@@ -86,8 +91,39 @@ async function loadPackshots() {
   );
 }
 
-/** Zonder maxSize op ware grootte, zoals de foto naar de AI gaat. */
-async function analyzeImage(url: string, maxSize = Number.POSITIVE_INFINITY) {
+async function loadUploads(): Promise<Packshot[]> {
+  const response = await fetch("/api/ai-studio/uploads", { cache: "no-store" });
+  const body = (await response.json().catch(() => null)) as unknown;
+  if (!response.ok || !Array.isArray(body)) {
+    throw new Error(readError(body, "Je eigen uploads konden niet worden geladen."));
+  }
+  return (
+    body as {
+      id: string;
+      articleId: string;
+      articleCode: string;
+      articleName: string;
+      colorName: string;
+      imageUrl: string;
+      articleColors: PhotoColor[];
+    }[]
+  ).map(({ imageUrl, articleColors, ...upload }) => ({
+    ...upload,
+    type: "PRODUCT_SHOT",
+    status: "COMPLETED",
+    assetStatus: "",
+    versionNumber: 0,
+    resultUrl: imageUrl,
+    pose: "FRONT",
+    presetName: "",
+    sourceFileName: "",
+    isUpload: true,
+    articleColors: { [upload.articleId]: articleColors },
+  }));
+}
+
+/** Zonder maxSize zo groot als de foto naar de AI gaat. */
+async function analyzeImage(url: string, maxSize = FULL_SIZE) {
   const response = await fetch(url);
   if (!response.ok) {
     throw new Error("De foto kon niet worden geladen. Ververs de pagina.");
@@ -128,7 +164,13 @@ function paint(
 export function ColorStudioClient() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
-  const [packshots, setPackshots] = useState<Packshot[]>([]);
+  const [aiPackshots, setPackshots] = useState<Packshot[]>([]);
+  const [uploads, setUploads] = useState<Packshot[]>([]);
+  const [uploadSide, setUploadSide] = useState("FRONT");
+  const packshots = useMemo(
+    () => [...aiPackshots, ...uploads],
+    [aiPackshots, uploads],
+  );
   const [loading, setLoading] = useState(true);
   const [articleId, setArticleId] = useState("");
   const [photoId, setPhotoId] = useState("");
@@ -159,8 +201,9 @@ export function ColorStudioClient() {
     let cancelled = false;
 
     async function load() {
-      const [jobs, savedCodes] = await Promise.allSettled([
+      const [jobs, ownUploads, savedCodes] = await Promise.allSettled([
         loadPackshots(),
+        loadUploads(),
         loadColorCodes(),
       ]);
       if (cancelled) return;
@@ -170,6 +213,8 @@ export function ColorStudioClient() {
       } else {
         setError(jobs.reason instanceof Error ? jobs.reason.message : "Laden is mislukt.");
       }
+      // Zonder uploads is de rest van het scherm gewoon bruikbaar.
+      if (ownUploads.status === "fulfilled") setUploads(ownUploads.value);
       if (savedCodes.status === "fulfilled") setCodes(savedCodes.value);
       else setCodeMessage("Je eigen kleurcodes konden niet worden geladen.");
       setLoading(false);
@@ -213,6 +258,8 @@ export function ColorStudioClient() {
   const photoUrl = photo?.resultUrl ?? "";
   const articleColors = photo?.articleColors[photo.articleId] ?? [];
   const ready = analysis !== null && analysis.photoId === photoId;
+  const unsuitable = ready && !analysis.data.isolated;
+  const isBack = (photo?.isUpload ? uploadSide : photo?.pose) === "BACK";
 
   useEffect(() => {
     if (!photoId || !photoUrl) return;
@@ -253,6 +300,7 @@ export function ColorStudioClient() {
 
   function choosePhoto(id: string) {
     setPhotoId(id);
+    setUploadSide("FRONT");
     setResult(null);
     setError("");
   }
@@ -368,7 +416,9 @@ export function ColorStudioClient() {
             reach >= 100
               ? `${RECOLOR_EVERYTHING} ${instructions}`.trim()
               : instructions,
-          recolorJobId: photo.id,
+          ...(photo.isUpload
+            ? { recolorAssetId: photo.id, side: uploadSide }
+            : { recolorJobId: photo.id }),
           recolorHex: hex,
         },
       );
@@ -395,7 +445,7 @@ export function ColorStudioClient() {
         sourceUrl: body.sourceUrl ?? null,
         resultUrl: body.resultUrl,
         colorName,
-        isBack: photo.pose === "BACK",
+        isBack,
         targetHex: hex,
         measuredHex,
       });
@@ -473,7 +523,9 @@ export function ColorStudioClient() {
                     <img src={item.resultUrl ?? ""} alt="" loading="lazy" />
                     <span>
                       {item.colorName || "Kleur onbekend"} ·{" "}
-                      {item.pose === "BACK" ? "achter" : "voor"} · v{item.versionNumber}
+                      {item.isUpload
+                        ? "eigen upload"
+                        : `${item.pose === "BACK" ? "achter" : "voor"} · v${item.versionNumber}`}
                       {recolorHexFromPreset(item.presetName) && (
                         <span className={styles.photoColor}>
                           <span
@@ -499,6 +551,18 @@ export function ColorStudioClient() {
               <h2 className={studio.cardTitle}>Voorbeeld</h2>
             </div>
             <div className={studio.cardBody}>
+              {unsuitable && (
+                <div className={`${studio.errorNotice} ${styles.unsuitable}`}>
+                  Op deze foto staat het kledingstuk niet los van de achtergrond,
+                  dus die kleurt mee. Maak er eerst een packshot van in de{" "}
+                  <Link
+                    href={`/ai-studio/workspace?artikel=${encodeURIComponent(photo.articleId)}`}
+                  >
+                    Workspace
+                  </Link>
+                  ; die kun je daarna hier omkleuren.
+                </div>
+              )}
               <div className={styles.comparison}>
                 <figure>
                   <div className={styles.frame}>
@@ -721,6 +785,21 @@ export function ColorStudioClient() {
             <h2 className={studio.cardTitle}>3. Genereer de packshot</h2>
           </div>
           <div className={`${studio.cardBody} ${styles.result}`}>
+            {photo?.isUpload && (
+              <label className={studio.field}>
+                <span className={studio.fieldLabel}>Zijde op de foto</span>
+                <select
+                  className={studio.select}
+                  value={uploadSide}
+                  disabled={Boolean(busy)}
+                  onChange={(event) => setUploadSide(event.target.value)}
+                >
+                  <option value="FRONT">Voorkant</option>
+                  <option value="BACK">Achterkant</option>
+                </select>
+              </label>
+            )}
+
             <label className={studio.field}>
               <span className={studio.fieldLabel}>Kleur van het artikel</span>
               <select
@@ -768,7 +847,7 @@ export function ColorStudioClient() {
             <button
               type="button"
               className={studio.primaryButton}
-              disabled={!ready || Boolean(busy)}
+              disabled={!ready || unsuitable || Boolean(busy)}
               onClick={() => void generate()}
             >
               {busy ? "Bezig..." : colorName ? `Genereer in ${colorName}` : "Genereer in deze kleur"}

@@ -16,6 +16,8 @@ export type GarmentAnalysis = {
   lab: Float32Array;
   /** De kleur die het meest op het kledingstuk voorkomt. */
   reference: Lab;
+  /** false: een vloer, muur of model op de foto; die zou dan meekleuren. */
+  isolated: boolean;
 };
 
 export type RecolorSettings = {
@@ -190,6 +192,20 @@ function removeWhiteBackground(
   }
 }
 
+/** Bij een losstaand kledingstuk raakt hooguit een deel de rand van de foto. */
+const MAX_EDGE_SHARE = 0.4;
+
+function isIsolated(mask: Uint8Array, width: number, height: number) {
+  let covered = 0;
+  for (let x = 0; x < width; x += 1) {
+    covered += mask[x] + mask[(height - 1) * width + x];
+  }
+  for (let y = 0; y < height; y += 1) {
+    covered += mask[y * width] + mask[y * width + width - 1];
+  }
+  return covered <= 2 * (width + height) * MAX_EDGE_SHARE;
+}
+
 const BINS = 1024;
 
 function median(histogram: Uint32Array, total: number, from: number, to: number) {
@@ -246,6 +262,7 @@ export function analyzeGarment(
     pixels,
     mask,
     lab,
+    isolated: isIsolated(mask, width, height),
     reference: [
       median(histograms[0], total, 0, 1),
       median(histograms[1], total, -0.4, 0.4),

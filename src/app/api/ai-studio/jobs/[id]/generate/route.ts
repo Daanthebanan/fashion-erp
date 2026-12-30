@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { correctGeneratedColor } from "@/lib/ai-studio/correct-color-server";
+import { prepareUploadedOriginal } from "@/lib/ai-studio/upload-original-server";
 import { recolorHexFromPreset } from "@/lib/ai-studio/recolor";
 import { listModelPhotoPaths } from "@/lib/ai-studio/server";
 import {
@@ -195,25 +196,44 @@ async function prepareRecolor(
 
   if (error) throw new ApiError(error.message, 500);
 
-  const originalPath = asString(original?.result_path);
-  if (!original || !originalPath) {
+  // Geen AI-opdracht: dan is het een eigen upload uit het Media Center.
+  let upload: { storage_bucket: unknown; storage_path: unknown } | null = null;
+  if (!original) {
+    const { data, error: uploadError } = await supabase
+      .from("media_assets")
+      .select("storage_bucket, storage_path")
+      .eq("organization_id", organizationId)
+      .eq("id", originalId)
+      .maybeSingle();
+    if (uploadError) throw new ApiError(uploadError.message, 500);
+    upload = data;
+  }
+
+  const originalPath = asString(original?.result_path ?? upload?.storage_path);
+  if (!originalPath) {
     throw new ApiError(
       "De productfoto van deze kleurvariant bestaat niet meer. Kies een andere foto.",
       404,
     );
   }
 
+  const originalImage = await downloadImage(
+    supabase,
+    asString(original?.result_bucket ?? upload?.storage_bucket),
+    originalPath,
+    "original-packshot.png",
+    "image/png",
+  );
+  if (upload) {
+    originalImage.bytes = await prepareUploadedOriginal(originalImage.bytes);
+    originalImage.mimeType = "image/png";
+  }
+
   const instructions = asString(row.instructions);
 
   return {
     images: [
-      await downloadImage(
-        supabase,
-        asString(original.result_bucket),
-        originalPath,
-        "original-packshot.png",
-        "image/png",
-      ),
+      originalImage,
       {
         ...(await prepareSourceImage(supabase, organizationId, jobId, row)),
         fileName: "color-preview.png",

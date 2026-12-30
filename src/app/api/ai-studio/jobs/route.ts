@@ -399,8 +399,10 @@ export async function POST(request: Request) {
     }
 
     // Kleurvariant: de bronfoto is het kleurvoorbeeld uit de browser en
-    // source_job_ids wijst naar de packshot waar het van gemaakt is.
+    // source_job_ids wijst naar de foto waar het van gemaakt is: een AI-packshot,
+    // of een foto uit het Media Center (eigen upload).
     const originalId = asString(body.recolorJobId);
+    const uploadId = asString(body.recolorAssetId);
     let recolor: {
       pose: string;
       preset_name: string;
@@ -431,6 +433,30 @@ export async function POST(request: Request) {
         pose: packshotSide(original.pose),
         preset_name: recolorPreset(hex, asString(original.preset_name)),
         source_job_ids: [String(original.id)],
+      };
+    } else if (uploadId) {
+      const hex = normalizeHex(asString(body.recolorHex));
+      if (!hex) throw new ApiError("Kies eerst een kleur.");
+
+      const { data: link, error: linkError } = await supabase
+        .from("media_asset_links")
+        .select("asset_id")
+        .eq("organization_id", organizationId)
+        .eq("asset_id", uploadId)
+        .eq("entity_type", "PRODUCT")
+        .eq("entity_id", article.id)
+        .eq("role", "PACKSHOT")
+        .maybeSingle();
+
+      if (linkError) throw new ApiError(linkError.message, 500);
+      if (!link) {
+        throw new ApiError("De gekozen productfoto bestaat niet meer.", 404);
+      }
+
+      recolor = {
+        pose: side,
+        preset_name: recolorPreset(hex, ""),
+        source_job_ids: [uploadId],
       };
     }
 
