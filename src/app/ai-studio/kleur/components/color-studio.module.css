@@ -241,3 +241,57 @@
     grid-row: 2;
   }
 }
+
+.photoColor {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 3px;
+}
+
+.used {
+  margin-bottom: 14px;
+}
+
+.usedList {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 8px;
+}
+
+.usedColor {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  padding: 6px 8px;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.usedColor.selected {
+  border-color: var(--primary);
+}
+
+.usedColor:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+
+.usedColor img {
+  width: 38px;
+  height: 48px;
+  flex: none;
+  object-fit: contain;
+}
+
+.usedColor .photoColor {
+  justify-content: flex-start;
+  margin: 0 0 2px;
+  color: var(--text-primary);
+}

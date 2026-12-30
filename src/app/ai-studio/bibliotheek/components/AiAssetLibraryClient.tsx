@@ -21,6 +21,7 @@ import {
   photoColorKey,
   type PhotoColor,
 } from "@/lib/ai-studio/photo-color";
+import { recolorHexFromPreset } from "@/lib/ai-studio/recolor";
 import { PackshotReview } from "./PackshotReview";
 import styles from "./article-media-library.module.css";
 
@@ -1392,6 +1393,17 @@ export function AiAssetLibraryClient({
                                         asset.updatedAt,
                                     )}
                                   </span>
+                                  {recolorHexFromPreset(asset.presetName) && (
+                                    <span className={styles.recolorCode}>
+                                      <i
+                                        style={{
+                                          background:
+                                            recolorHexFromPreset(asset.presetName) ?? "",
+                                        }}
+                                      />
+                                      Kleurcode {recolorHexFromPreset(asset.presetName)}
+                                    </span>
+                                  )}
                                 </div>
 
                                 <button

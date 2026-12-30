@@ -324,3 +324,65 @@ export function recolorPreset(hex: string, sourcePreset: string) {
 export function recolorHexFromPreset(presetName: string) {
   return /^Kleurvariant (#[0-9a-f]{6}) /.exec(presetName)?.[1] ?? null;
 }
+
+/** De instellingen staan in de bestandsnaam van het kleurvoorbeeld. */
+export function recolorFileName({ hex, depth, reach }: RecolorSettings) {
+  return `kleur-${hex.slice(1)}-plooien${depth}-details${reach}.png`;
+}
+
+export type UsedColor = {
+  hex: string;
+  /** Ontbreken bij kleurvarianten van voordat ze werden bewaard. */
+  depth: number | null;
+  reach: number | null;
+  colorName: string;
+  sides: ("FRONT" | "BACK")[];
+  approved: boolean;
+  imageUrl: string;
+};
+
+/**
+ * Kleuren waarin dit artikel al is omgekleurd, elke kleur één keer.
+ * Goedgekeurde kleuren eerst; daarbinnen de volgorde van de foto's.
+ */
+export function usedColors(
+  photos: {
+    presetName: string;
+    sourceFileName: string;
+    pose: string;
+    colorName: string;
+    assetStatus: string;
+    resultUrl: string | null;
+  }[],
+) {
+  const used = new Map<string, UsedColor>();
+
+  for (const photo of photos) {
+    const hex = recolorHexFromPreset(photo.presetName);
+    if (!hex) continue;
+    const side = photo.pose === "BACK" ? "BACK" : "FRONT";
+    const settings = /-plooien(\d+)-details(\d+)\.png$/.exec(photo.sourceFileName);
+    const color = used.get(hex) ?? {
+      hex,
+      depth: null,
+      reach: null,
+      colorName: "",
+      sides: [],
+      approved: false,
+      imageUrl: photo.resultUrl ?? "",
+    };
+
+    if (settings && color.depth === null) {
+      color.depth = Number(settings[1]);
+      color.reach = Number(settings[2]);
+    }
+    color.colorName ||= photo.colorName;
+    color.approved ||= photo.assetStatus === "APPROVED";
+    if (!color.sides.includes(side)) color.sides.push(side);
+    used.set(hex, color);
+  }
+
+  return [...used.values()].sort(
+    (first, second) => Number(second.approved) - Number(first.approved),
+  );
+}

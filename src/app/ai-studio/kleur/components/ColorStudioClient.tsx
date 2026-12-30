@@ -23,9 +23,13 @@ import {
   garmentHex,
   hexToHsl,
   hslToHex,
+  recolorFileName,
   recolorGarment,
+  recolorHexFromPreset,
+  usedColors,
   type GarmentAnalysis,
   type Hsl,
+  type UsedColor,
 } from "@/lib/ai-studio/recolor";
 import { saveSourceImage } from "@/lib/ai-studio/upload-source-image";
 
@@ -41,6 +45,8 @@ type Packshot = {
   resultUrl: string | null;
   pose: string;
   colorName: string;
+  presetName: string;
+  sourceFileName: string;
   articleColors: Record<string, PhotoColor[]>;
 };
 
@@ -63,6 +69,21 @@ function readError(body: unknown, fallback: string) {
   return body && typeof body === "object" && "error" in body
     ? String((body as { error?: unknown }).error ?? fallback)
     : fallback;
+}
+
+async function loadPackshots() {
+  const response = await fetch("/api/ai-studio/jobs", { cache: "no-store" });
+  const body = (await response.json().catch(() => null)) as unknown;
+  if (!response.ok || !Array.isArray(body)) {
+    throw new Error(readError(body, "De productfoto's konden niet worden geladen."));
+  }
+  return (body as Packshot[]).filter(
+    (job) =>
+      job.type === "PRODUCT_SHOT" &&
+      job.status === "COMPLETED" &&
+      job.resultUrl &&
+      job.articleId,
+  );
 }
 
 /** Zonder maxSize op ware grootte, zoals de foto naar de AI gaat. */
@@ -139,31 +160,13 @@ export function ColorStudioClient() {
 
     async function load() {
       const [jobs, savedCodes] = await Promise.allSettled([
-        fetch("/api/ai-studio/jobs", { cache: "no-store" }).then(
-          async (response) => {
-            const body = (await response.json().catch(() => null)) as unknown;
-            if (!response.ok || !Array.isArray(body)) {
-              throw new Error(
-                readError(body, "De productfoto's konden niet worden geladen."),
-              );
-            }
-            return body as Packshot[];
-          },
-        ),
+        loadPackshots(),
         loadColorCodes(),
       ]);
       if (cancelled) return;
 
       if (jobs.status === "fulfilled") {
-        setPackshots(
-          jobs.value.filter(
-            (job) =>
-              job.type === "PRODUCT_SHOT" &&
-              job.status === "COMPLETED" &&
-              job.resultUrl &&
-              job.articleId,
-          ),
-        );
+        setPackshots(jobs.value);
       } else {
         setError(jobs.reason instanceof Error ? jobs.reason.message : "Laden is mislukt.");
       }
@@ -203,6 +206,8 @@ export function ColorStudioClient() {
         ),
     [packshots, articleId],
   );
+
+  const earlierColors = useMemo(() => usedColors(photos), [photos]);
 
   const photo = photos.find((item) => item.id === photoId) ?? null;
   const photoUrl = photo?.resultUrl ?? "";
@@ -256,6 +261,20 @@ export function ColorStudioClient() {
     chooseHex(value);
     const match = articleColors.find((color) => sameColorName(color.name, name));
     if (match) setColorName(match.name);
+  }
+
+  function chooseUsedColor(color: UsedColor) {
+    chooseHex(color.hex);
+    if (color.depth !== null) setDepth(color.depth);
+    if (color.reach !== null) setReach(color.reach);
+    setColorName(
+      articleColors.find((item) => sameColorName(item.name, color.colorName))?.name ?? "",
+    );
+  }
+
+  /** Eigen code bij deze kleurwaarde, bijvoorbeeld een Pantone-nummer. */
+  function codeFor(value: string) {
+    return codes.find((item) => item.hex === value)?.code ?? "";
   }
 
   function applyCode() {
@@ -339,7 +358,9 @@ export function ColorStudioClient() {
       if (!blob) throw new Error("Het kleurvoorbeeld kon niet worden gemaakt.");
 
       const job = await saveSourceImage(
-        new File([blob], `kleur-${hex.slice(1)}.png`, { type: "image/png" }),
+        new File([blob], recolorFileName({ hex, depth, reach }), {
+          type: "image/png",
+        }),
         {
           articleId: photo.articleId,
           color: colorName,
@@ -378,6 +399,12 @@ export function ColorStudioClient() {
         targetHex: hex,
         measuredHex,
       });
+
+      // Zet de nieuwe kleur in de lijst voor de andere kant. Lukt dat niet,
+      // dan staat hij er na verversen; de foto zelf is al klaar.
+      await loadPackshots()
+        .then(setPackshots)
+        .catch(() => null);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Genereren is mislukt.");
     } finally {
@@ -447,6 +474,17 @@ export function ColorStudioClient() {
                     <span>
                       {item.colorName || "Kleur onbekend"} ·{" "}
                       {item.pose === "BACK" ? "achter" : "voor"} · v{item.versionNumber}
+                      {recolorHexFromPreset(item.presetName) && (
+                        <span className={styles.photoColor}>
+                          <span
+                            className={styles.dot}
+                            style={{
+                              background: recolorHexFromPreset(item.presetName) ?? "",
+                            }}
+                          />
+                          {recolorHexFromPreset(item.presetName)}
+                        </span>
+                      )}
                     </span>
                   </button>
                 ))}
@@ -509,6 +547,48 @@ export function ColorStudioClient() {
                 </div>
               </div>
             </div>
+
+            {earlierColors.length > 0 && (
+              <div className={styles.used}>
+                <p className={styles.groupLabel}>Eerder gebruikt bij dit artikel</p>
+                <div className={styles.usedList}>
+                  {earlierColors.map((color) => (
+                    <button
+                      key={color.hex}
+                      type="button"
+                      className={`${styles.usedColor} ${color.hex === hex ? styles.selected : ""}`}
+                      disabled={!photo || Boolean(busy)}
+                      onClick={() => chooseUsedColor(color)}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={color.imageUrl} alt="" loading="lazy" />
+                      <span>
+                        <strong className={styles.photoColor}>
+                          <span className={styles.dot} style={{ background: color.hex }} />
+                          {color.hex}
+                        </strong>
+                        {[
+                          codeFor(color.hex),
+                          color.colorName,
+                          color.sides.length === 2
+                            ? "voor en achter"
+                            : color.sides[0] === "BACK"
+                              ? "alleen achter"
+                              : "alleen voor",
+                          color.approved ? "goedgekeurd" : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                <p className={studio.fieldHint}>
+                  Andere kant in dezelfde kleur? Kies links die foto en klik
+                  hier op de kleur.
+                </p>
+              </div>
+            )}
 
             <form
               className={styles.row}
