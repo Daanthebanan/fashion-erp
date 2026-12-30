@@ -317,3 +317,53 @@
   height: 17px;
   cursor: pointer;
 }
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+}
+
+.filterGroup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.filterButton {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid #ccd7e3;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #263a54;
+  padding: 7px 12px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.filterButton span {
+  color: #6a798d;
+  font-size: 12px;
+}
+
+.filterActive {
+  border-color: #173f70;
+  background: #173f70;
+  color: #ffffff;
+}
+
+.filterActive span {
+  color: #cddaea;
+}
+
+.filterNote {
+  flex-basis: 100%;
+  margin: 0;
+  color: #6a798d;
+  font-size: 13px;
+}

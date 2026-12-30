@@ -109,7 +109,12 @@ function normalizeArticle(
 const DEFAULT_PACKSHOT_INSTRUCTIONS =
   "Neem de rondingen van een vrouwelijk lichaam mee in de pasvorm van het kledingstuk, zonder dat er een lichaam of paspop zichtbaar is. De naam en tekst in het label mogen niet worden aangepast: neem die exact over van de originele foto.";
 
-export function ProductStudioClient() {
+export function ProductStudioClient({
+  initialArticleId,
+}: {
+  /** Vooraf gekozen artikel, bijvoorbeeld vanuit de Bibliotheek. */
+  initialArticleId: string;
+}) {
   const fileInputRef =
     useRef<HTMLInputElement>(null);
 
@@ -121,7 +126,7 @@ export function ProductStudioClient() {
   const [articlesError, setArticlesError] =
     useState("");
 
-  const [articleId, setArticleId] = useState("");
+  const [articleId, setArticleId] = useState(initialArticleId);
   const [colorName, setColorName] = useState("");
   const [presetName, setPresetName] = useState(
     "Transparante achtergrond",

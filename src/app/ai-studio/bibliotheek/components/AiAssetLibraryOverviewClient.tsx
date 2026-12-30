@@ -15,6 +15,16 @@ import {
   parseOutfitArticles,
   type OutfitArticle,
 } from "@/lib/ai-studio/model-studio";
+import {
+  filterLibrary,
+  hasPhoto,
+  libraryEntries,
+  PHOTO_FILTERS,
+  STATUS_FILTERS,
+  type LibraryArticle,
+  type PhotoFilter,
+  type StatusFilter,
+} from "@/lib/media/library-overview";
 import styles from "./library-overview.module.css";
 
 const PAGE_SIZE = 25;
@@ -91,6 +101,56 @@ function normalizeAsset(
   };
 }
 
+function normalizeArticle(value: unknown): LibraryArticle | null {
+  const row = (value ?? {}) as Record<string, unknown>;
+  const id = text(row.id);
+
+  return id
+    ? {
+        id,
+        code: text(row.code),
+        name: text(row.name),
+        status: text(row.status) || "Actief",
+      }
+    : null;
+}
+
+async function loadList(url: string, fallback: string): Promise<unknown[]> {
+  const response = await fetch(url, { cache: "no-store" });
+  const body = (await response.json().catch(() => null)) as unknown;
+
+  if (!response.ok || !Array.isArray(body)) {
+    throw new Error(readError(body, fallback));
+  }
+
+  return body;
+}
+
+/** Zelf geüploade foto's van artikelen waar AI Studio niets van heeft. */
+async function loadUploads(productIds: string[]) {
+  if (productIds.length === 0) {
+    return {};
+  }
+
+  const response = await fetch("/api/media/products/primary", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ productIds }),
+  });
+
+  if (!response.ok) {
+    throw new Error("Uploads laden is mislukt.");
+  }
+
+  const body = (await response.json()) as Record<string, { imageUrl?: string }>;
+
+  return Object.fromEntries(
+    Object.entries(body).flatMap(([id, image]) =>
+      image.imageUrl ? [[id, image.imageUrl]] : [],
+    ),
+  );
+}
+
 function readError(
   body: unknown,
   fallback: string,
@@ -134,6 +194,18 @@ export function AiAssetLibraryOverviewClient() {
   const [assets, setAssets] = useState<
     OverviewAsset[]
   >([]);
+  const [articles, setArticles] = useState<
+    LibraryArticle[]
+  >([]);
+  const [uploads, setUploads] = useState<
+    Record<string, string>
+  >({});
+  const [uploadsFailed, setUploadsFailed] =
+    useState(false);
+  const [status, setStatus] =
+    useState<StatusFilter>("Alle");
+  const [photo, setPhoto] =
+    useState<PhotoFilter>("Alle");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -147,34 +219,23 @@ export function AiAssetLibraryOverviewClient() {
       setError("");
 
       try {
-        const response = await fetch(
-          "/api/ai-studio/jobs",
-          {
-            cache: "no-store",
-          },
-        );
-
-        const body = (await response
-          .json()
-          .catch(() => null)) as unknown;
-
-        if (!response.ok) {
-          throw new Error(
-            readError(
-              body,
-              "De beeldbank kon niet worden geladen.",
-            ),
-          );
-        }
-
-        if (!Array.isArray(body)) {
-          throw new Error(
-            "De beeldbank heeft een ongeldig formaat.",
-          );
-        }
+        const [body, articleRows] = await Promise.all([
+          loadList(
+            "/api/ai-studio/jobs",
+            "De beeldbank kon niet worden geladen.",
+          ),
+          loadList(
+            "/api/articles",
+            "De artikelen konden niet worden geladen.",
+          ),
+        ]);
 
         const normalized = body
-          .filter((row) => row?.assetStatus !== "REJECTED")
+          .filter(
+            (row) =>
+              (row as { assetStatus?: unknown } | null)
+                ?.assetStatus !== "REJECTED",
+          )
           .map(normalizeAsset)
           .filter(
             (
@@ -184,8 +245,40 @@ export function AiAssetLibraryOverviewClient() {
               Boolean(asset.resultUrl),
           );
 
+        const loadedArticles = articleRows
+          .map(normalizeArticle)
+          .filter(
+            (article): article is LibraryArticle =>
+              article !== null,
+          );
+        const withAiPhoto = new Set(
+          expandOutfitAssets(normalized).map(
+            (asset) => asset.articleId,
+          ),
+        );
+        // Lukt dit niet, dan is de rest nog wel bruikbaar.
+        const loadedUploads = await loadUploads(
+          loadedArticles
+            .filter((article) => !withAiPhoto.has(article.id))
+            .map((article) => article.id),
+        ).catch(() => null);
+
         if (!cancelled) {
           setAssets(normalized);
+          setArticles(loadedArticles);
+          setUploads(loadedUploads ?? {});
+          setUploadsFailed(loadedUploads === null);
+
+          // Uit het adres, zodat ook de terugknop de gekozen lijst teruggeeft.
+          const params = new URLSearchParams(window.location.search);
+          setStatus(
+            STATUS_FILTERS.find((option) => option === params.get("status")) ??
+              "Alle",
+          );
+          setPhoto(
+            PHOTO_FILTERS.find((option) => option === params.get("foto")) ??
+              "Alle",
+          );
         }
       } catch (caughtError) {
         if (!cancelled) {
@@ -256,37 +349,46 @@ export function AiAssetLibraryOverviewClient() {
     );
   }
 
-  const filteredGroups = useMemo(() => {
-    const normalizedQuery = query
-      .trim()
-      .toLocaleLowerCase("nl-NL");
+  const entries = useMemo(
+    () => libraryEntries(articles, groups, uploads),
+    [articles, groups, uploads],
+  );
 
-    if (!normalizedQuery) {
-      return groups;
-    }
+  const filteredEntries = useMemo(
+    () => filterLibrary(entries, { status, photo, query }),
+    [entries, status, photo, query],
+  );
 
-    return groups.filter((group) =>
-      [
-        group.articleCode,
-        group.articleName,
-      ].some((value) =>
-        value
-          .toLocaleLowerCase("nl-NL")
-          .includes(normalizedQuery),
-      ),
+  /** Bewaart de keuze in het adres, zodat terugkomen dezelfde lijst geeft. */
+  function chooseFilter(
+    nextStatus: StatusFilter,
+    nextPhoto: PhotoFilter,
+  ) {
+    setStatus(nextStatus);
+    setPhoto(nextPhoto);
+    setPage(1);
+
+    const params = new URLSearchParams();
+    if (nextStatus !== "Alle") params.set("status", nextStatus);
+    if (nextPhoto !== "Alle") params.set("foto", nextPhoto);
+    const search = params.toString();
+    window.history.replaceState(
+      null,
+      "",
+      search ? `?${search}` : window.location.pathname,
     );
-  }, [groups, query]);
+  }
 
   const totalPages = Math.max(
     1,
     Math.ceil(
-      filteredGroups.length / PAGE_SIZE,
+      filteredEntries.length / PAGE_SIZE,
     ),
   );
 
   const safePage = Math.min(page, totalPages);
 
-  const visibleGroups = filteredGroups.slice(
+  const visibleEntries = filteredEntries.slice(
     (safePage - 1) * PAGE_SIZE,
     safePage * PAGE_SIZE,
   );
@@ -329,8 +431,8 @@ export function AiAssetLibraryOverviewClient() {
       <div className={styles.toolbar}>
         <div className={styles.toolbarCopy}>
           <strong>
-            {filteredGroups.length}{" "}
-            {filteredGroups.length === 1
+            {filteredEntries.length}{" "}
+            {filteredEntries.length === 1
               ? "artikel"
               : "artikelen"}
           </strong>
@@ -352,6 +454,73 @@ export function AiAssetLibraryOverviewClient() {
             }
           />
         </label>
+      </div>
+
+      <div className={styles.filters}>
+        <div
+          className={styles.filterGroup}
+          role="group"
+          aria-label="Status van het artikel"
+        >
+          {STATUS_FILTERS.map((option) => (
+            <button
+              key={option}
+              type="button"
+              className={`${styles.filterButton} ${
+                option === status ? styles.filterActive : ""
+              }`}
+              aria-pressed={option === status}
+              onClick={() => chooseFilter(option, photo)}
+            >
+              {option === "Alle" ? "Alle statussen" : option}
+              <span>
+                {
+                  filterLibrary(entries, {
+                    status: option,
+                    photo,
+                    query,
+                  }).length
+                }
+              </span>
+            </button>
+          ))}
+        </div>
+
+        <div
+          className={styles.filterGroup}
+          role="group"
+          aria-label="Foto aanwezig"
+        >
+          {PHOTO_FILTERS.map((option) => (
+            <button
+              key={option}
+              type="button"
+              className={`${styles.filterButton} ${
+                option === photo ? styles.filterActive : ""
+              }`}
+              aria-pressed={option === photo}
+              onClick={() => chooseFilter(status, option)}
+            >
+              {option === "Alle" ? "Met en zonder foto" : option}
+              <span>
+                {
+                  filterLibrary(entries, {
+                    status,
+                    photo: option,
+                    query,
+                  }).length
+                }
+              </span>
+            </button>
+          ))}
+        </div>
+
+        {uploadsFailed && (
+          <p className={styles.filterNote}>
+            Zelf geüploade foto&apos;s konden niet worden geladen. Artikelen met
+            alleen een eigen upload staan nu bij Zonder foto.
+          </p>
+        )}
       </div>
 
       <div className={styles.shootBar}>
@@ -385,37 +554,40 @@ export function AiAssetLibraryOverviewClient() {
         </div>
       </div>
 
-      {visibleGroups.length === 0 ? (
+      {visibleEntries.length === 0 ? (
         <div className={styles.state}>
           <div>
             <strong>
               Geen artikelen gevonden
             </strong>
             <p>
-              Pas de zoekopdracht aan of maak
-              eerst een AI-packshot.
+              Pas de filters of de zoekopdracht
+              aan.
             </p>
           </div>
         </div>
       ) : (
         <div className={styles.grid}>
-          {visibleGroups.map((group) => {
-            const cover =
-              group.primaryAsset ??
-              group.galleryAssets[0] ??
-              group.versionHistory[0];
+          {visibleEntries.map((entry) => {
+            const group = entry.group;
+            const coverUrl =
+              (
+                group?.primaryAsset ??
+                group?.galleryAssets[0] ??
+                group?.versionHistory[0]
+              )?.resultUrl ?? entry.uploadUrl;
 
             const packshot =
               packshotByProduct.get(
-                group.productId,
+                entry.id,
               );
             const isSelected = selected.includes(
-              group.productId,
+              entry.id,
             );
 
             return (
               <div
-                key={group.key}
+                key={entry.id}
                 className={`${styles.cardWrap} ${
                   isSelected
                     ? styles.cardSelected
@@ -432,27 +604,31 @@ export function AiAssetLibraryOverviewClient() {
                     checked={isSelected}
                     onChange={() =>
                       toggleSelected(
-                        group.productId,
+                        entry.id,
                       )
                     }
-                    aria-label={`${group.articleCode} kiezen voor fotoshoot`}
+                    aria-label={`${entry.code} kiezen voor fotoshoot`}
                   />
                 </label>
               )}
               <Link
-                href={`/ai-studio/bibliotheek/${encodeURIComponent(
-                  group.productId,
-                )}`}
+                href={
+                  group
+                    ? `/ai-studio/bibliotheek/${encodeURIComponent(entry.id)}`
+                    : hasPhoto(entry)
+                      ? `/artikelen/${encodeURIComponent(entry.id)}`
+                      : `/ai-studio/workspace?artikel=${encodeURIComponent(entry.id)}`
+                }
                 className={styles.card}
               >
                 <div
                   className={styles.imageFrame}
                 >
-                  {cover?.resultUrl ? (
+                  {coverUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={cover.resultUrl}
-                      alt={`${group.articleCode} · ${group.articleName}`}
+                      src={coverUrl}
+                      alt={`${entry.code} · ${entry.name}`}
                       className={styles.image}
                     />
                   ) : (
@@ -465,7 +641,7 @@ export function AiAssetLibraryOverviewClient() {
                     </div>
                   )}
 
-                  {group.primaryAsset && (
+                  {group?.primaryAsset && (
                     <span
                       className={
                         styles.primaryBadge
@@ -481,19 +657,27 @@ export function AiAssetLibraryOverviewClient() {
                     className={styles.identity}
                   >
                     <strong>
-                      {group.articleName}
+                      {entry.name}
                     </strong>
                     <span>
-                      {group.articleCode}
+                      {entry.code}
+                      {entry.status &&
+                        entry.status !== "Actief" &&
+                        ` · ${entry.status}`}
                     </span>
                   </div>
 
                   <div className={styles.meta}>
                     <span>
-                      {group.totalAssets}{" "}
-                      {group.totalAssets === 1
-                        ? "afbeelding"
-                        : "afbeeldingen"}
+                      {group
+                        ? `${group.totalAssets} ${
+                            group.totalAssets === 1
+                              ? "afbeelding"
+                              : "afbeeldingen"
+                          }`
+                        : hasPhoto(entry)
+                          ? "Eigen upload"
+                          : "Geen foto"}
                     </span>
 
                     <span
@@ -501,7 +685,9 @@ export function AiAssetLibraryOverviewClient() {
                         styles.openLabel
                       }
                     >
-                      Openen →
+                      {hasPhoto(entry)
+                        ? "Openen →"
+                        : "Packshot maken →"}
                     </span>
                   </div>
                 </div>
