@@ -222,6 +222,11 @@ const groups: NavigationGroup[] = [
         icon: "products",
       },
       {
+        label: "Kleur aanpassen",
+        href: "/ai-studio/kleur",
+        icon: "products",
+      },
+      {
         label: "Model Studio",
         href: "/ai-studio/model-studio",
         icon: "customers",

@@ -15,6 +15,10 @@ const links = [
     label: "Workspace",
   },
   {
+    href: "/ai-studio/kleur",
+    label: "Kleur aanpassen",
+  },
+  {
     href: "/ai-studio/model-studio",
     label: "Model Studio",
   },

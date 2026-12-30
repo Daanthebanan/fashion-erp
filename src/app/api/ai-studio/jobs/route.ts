@@ -20,6 +20,8 @@ import {
   sourceImageProblem,
 } from "@/lib/ai-studio/source-image";
 
+import { normalizeHex, recolorPreset } from "@/lib/ai-studio/recolor";
+
 const AI_STUDIO_BUCKET = "ai-studio";
 
 type DatabaseRow = Record<string, unknown>;
@@ -375,6 +377,42 @@ export async function POST(request: Request) {
       throw new ApiError(`${colorName} is geen kleur van dit artikel.`);
     }
 
+    // Kleurvariant: de bronfoto is het kleurvoorbeeld uit de browser en
+    // source_job_ids wijst naar de packshot waar het van gemaakt is.
+    const originalId = asString(body.recolorJobId);
+    let recolor: {
+      pose: string;
+      preset_name: string;
+      source_job_ids: string[];
+    } | null = null;
+
+    if (originalId) {
+      const hex = normalizeHex(asString(body.recolorHex));
+      if (!hex) throw new ApiError("Kies eerst een kleur.");
+
+      const { data: original, error: originalError } = await supabase
+        .from("ai_studio_jobs")
+        .select("id, article_id, job_type, preset_name, pose, result_path")
+        .eq("organization_id", organizationId)
+        .eq("id", originalId)
+        .maybeSingle();
+
+      if (originalError) throw new ApiError(originalError.message, 500);
+      if (
+        !original?.result_path ||
+        original.job_type !== "PRODUCT_SHOT" ||
+        original.article_id !== article.id
+      ) {
+        throw new ApiError("De gekozen productfoto bestaat niet meer.", 404);
+      }
+
+      recolor = {
+        pose: packshotSide(original.pose),
+        preset_name: recolorPreset(hex, asString(original.preset_name)),
+        source_job_ids: [String(original.id)],
+      };
+    }
+
     const now = new Date().toISOString();
 
     const { data: savedJob, error: jobError } =
@@ -401,6 +439,7 @@ export async function POST(request: Request) {
             sourcePath.split("/").pop(),
           source_mime_type: mimeType,
           source_file_size: fileSize,
+          ...(recolor ?? {}),
           created_by: userId,
           created_at: now,
           updated_at: now,

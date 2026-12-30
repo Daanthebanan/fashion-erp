@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { recolorHexFromPreset } from "@/lib/ai-studio/recolor";
 import { listModelPhotoPaths } from "@/lib/ai-studio/server";
 import {
   MODEL_SHOT_LOCATIONS,
@@ -171,6 +172,70 @@ type ModelShotInput = {
   images: PreparedSource[];
   prompt: string;
 };
+
+/**
+ * Kleurvariant van een bestaande packshot. Beeld 1 bepaalt het kledingstuk,
+ * beeld 2 (het voorbeeld uit de browser) bepaalt alleen de kleur.
+ */
+async function prepareRecolor(
+  supabase: ApiContext["supabase"],
+  organizationId: string,
+  jobId: string,
+  row: DatabaseRow,
+  hex: string,
+  originalId: string,
+): Promise<ModelShotInput> {
+  const { data: original, error } = await supabase
+    .from("ai_studio_jobs")
+    .select("result_bucket, result_path")
+    .eq("organization_id", organizationId)
+    .eq("id", originalId)
+    .maybeSingle();
+
+  if (error) throw new ApiError(error.message, 500);
+
+  const originalPath = asString(original?.result_path);
+  if (!original || !originalPath) {
+    throw new ApiError(
+      "De productfoto van deze kleurvariant bestaat niet meer. Kies een andere foto.",
+      404,
+    );
+  }
+
+  const instructions = asString(row.instructions);
+
+  return {
+    images: [
+      await downloadImage(
+        supabase,
+        asString(original.result_bucket),
+        originalPath,
+        "original-packshot.png",
+        "image/png",
+      ),
+      {
+        ...(await prepareSourceImage(supabase, organizationId, jobId, row)),
+        fileName: "color-preview.png",
+      },
+    ],
+    prompt: [
+      "Create a photorealistic ecommerce packshot of the same garment in a different fabric color.",
+      `Image 1: the original packshot of article ${asString(row.article_code)}, ${asString(row.article_name)}. It defines the garment: copy its exact shape, silhouette, proportions, position, scale, viewpoint, folds, fabric texture, stitching, seams and every construction detail.`,
+      `Image 2: a color preview of the same photo. It defines only the new fabric color. The main fabric must match it exactly: ${hex} (sRGB) in evenly lit areas, with natural darker folds and lighter highlights of that same color.`,
+      "Do not shift the color towards the original one and do not make it warmer, cooler, more saturated or paler than image 2.",
+      "Change only the color of the dyed fabric. Keep buttons, zippers, metal parts, contrasting trims and prints in the colors of image 1, even where image 2 tints them, unless the additional user instruction says otherwise. Sewing thread follows the new fabric color where it matched the original fabric.",
+      "Copy the label from image 1 exactly: the same name, letters, position and colors. Never change, translate or invent label text.",
+      "Do not redesign, restyle, simplify or embellish the garment. Do not add a body, mannequin, hanger, props, watermark or any text that is not on the garment.",
+      isTransparentPreset(asString(row.preset_name))
+        ? "Output the garment isolated on a fully transparent background with clean edges."
+        : "Place the garment on a clean pure white ecommerce studio background.",
+      "Show the complete garment with clear empty space on all four sides; never crop it.",
+      instructions ? `Additional user instruction: ${instructions}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n"),
+  };
+}
 
 function createModelShotPrompt({
   row,
@@ -755,8 +820,27 @@ export async function POST(
         )
       : null;
 
+    // Een verbeterronde heeft geen source_job_ids: die gaat verder met de
+    // al gekleurde foto, net als bij elke andere packshot.
+    const recolorHex = recolorHexFromPreset(presetName);
+    const originalId = Array.isArray(row.source_job_ids)
+      ? asString(row.source_job_ids[0])
+      : "";
+    const recolor =
+      !isModelShot && recolorHex && originalId
+        ? await prepareRecolor(
+            supabase,
+            organizationId,
+            jobId,
+            row,
+            recolorHex,
+            originalId,
+          )
+        : null;
+
     const prompt =
       modelShot?.prompt ??
+      recolor?.prompt ??
       createPrompt(
         presetName,
         articleCode,
@@ -798,7 +882,9 @@ export async function POST(
 
     const inputImages = modelShot
       ? modelShot.images
-      : [
+      : recolor
+        ? recolor.images
+        : [
           await prepareSourceImage(
             supabase,
             organizationId,
