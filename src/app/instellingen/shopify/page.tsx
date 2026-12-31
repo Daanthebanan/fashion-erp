@@ -51,7 +51,7 @@ function formatDate(value: string) {
 
 function summaryText(kind: string, summary: Record<string, number | string | null>) {
   if (kind === "products") {
-    return `${summary.create ?? 0} nieuw, ${summary.update ?? 0} bijwerken, ${summary.draft ?? 0} naar concept, ${summary.skip ?? 0} overgeslagen${summary.errors ? `, ${summary.errors} fouten` : ""}`;
+    return `${summary.create ?? 0} nieuw, ${summary.update ?? 0} bijwerken, ${summary.reactivate ? `${summary.reactivate} weer actief, ` : ""}${summary.draft ?? 0} naar concept, ${summary.skip ?? 0} overgeslagen${summary.errors ? `, ${summary.errors} fouten` : ""}`;
   }
   return `${summary.variants ?? 0} varianten, ${summary.changes ?? 0} wijzigingen, ${summary.forSale ?? 0} te koop${summary.errors ? `, ${summary.errors} fouten` : ""}`;
 }

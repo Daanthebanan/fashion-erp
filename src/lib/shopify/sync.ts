@@ -24,6 +24,12 @@ import {
  * Shopify. Stitch is de bron.
  *
  * - Alleen artikelen met status Actief, met varianten en met een CAP.
+ * - Met SHOPIFY_ONLY_PURCHASED_VARIANTS=true gaan van een deels ingekocht
+ *   artikel alleen de ingekochte varianten mee. Een actief artikel waar nog
+ *   niets van is ingekocht gaat met al zijn varianten mee, op uitverkocht.
+ * - Heeft de sync zelf een artikel op concept gezet en mag het weer, dan zet
+ *   de sync het terug op actief. Met de hand op concept gezette artikelen
+ *   blijven op concept. Het logboek (shopify_sync_runs) is het geheugen.
  * - Een nieuw product komt in Shopify als concept (DRAFT). Titel, omschrijving,
  *   handle, merk, type en tags worden alleen bij het aanmaken gezet, zodat
  *   aanpassingen in Shopify blijven staan. Varianten, opties (Kleur, Maat),
@@ -49,6 +55,10 @@ export type ProductPlanItem = {
   name: string;
   action: "create" | "update" | "draft" | "skip";
   reason?: string;
+  /** Status in Shopify voor deze run (bij draft en update). */
+  previousStatus?: string;
+  /** Concept door de sync, nu weer verkoopbaar: terug naar actief. */
+  reactivate?: boolean;
   shopifyProductId?: string;
   variants: number;
   variantsRemoved: number;
@@ -191,6 +201,7 @@ function colorsOf(product: StitchProduct) {
 
 type BuildOptions = {
   product: StitchProduct;
+  activate?: boolean;
   existing: ShopifyProductState | null;
   mediaMap: Record<string, string>;
   signedUrls: Map<string, string>;
@@ -198,7 +209,15 @@ type BuildOptions = {
   location: ShopifyLocation;
 };
 
-function buildProductSetInput({ product, existing, mediaMap, signedUrls, stock, location }: BuildOptions) {
+function buildProductSetInput({
+  product,
+  activate,
+  existing,
+  mediaMap,
+  signedUrls,
+  stock,
+  location,
+}: BuildOptions) {
   const existingVariantBySku = new Map(
     (existing?.variants.nodes ?? [])
       .filter((variant) => variant.sku)
@@ -294,6 +313,8 @@ function buildProductSetInput({ product, existing, mediaMap, signedUrls, stock, 
     variants,
     files,
   };
+
+  if (existing && activate) input.status = "ACTIVE";
 
   if (!existing) {
     input.title = product.name;
@@ -446,6 +467,44 @@ async function startRun(
   return data.id as string;
 }
 
+const DRAFTED_MARK = "[actief → concept]";
+const ALREADY_DRAFT_MARK = "[stond al op concept]";
+
+/**
+ * Artikelcodes die de sync zelf van actief naar concept heeft gezet en daarna
+ * niet meer heeft bijgewerkt. Per artikel telt de laatste echte run waarin het
+ * iets deed; runs waarin het al op concept stond worden overgeslagen. Runs van
+ * voor deze regel kennen het merkteken niet: daar telt elke geslaagde draft
+ * als door de sync op concept gezet.
+ */
+async function loadSyncDraftedCodes(supabase: SupabaseClient, organizationId: string) {
+  const { data, error } = await supabase
+    .from("shopify_sync_runs")
+    .select("log")
+    .eq("organization_id", organizationId)
+    .eq("kind", "products")
+    .eq("dry_run", false)
+    .in("status", ["success", "partial"])
+    .order("started_at", { ascending: false })
+    .limit(100);
+  if (error) throw new Error(`logboek lezen: ${error.message}`);
+  const decided = new Map<string, boolean>();
+  for (const run of (data ?? []) as Array<{ log: SyncLogEntry[] | null }>) {
+    for (const entry of run.log ?? []) {
+      const code = entry.productCode;
+      if (!code || decided.has(code)) continue;
+      const action = entry.message.split(" ")[0].replace(/:$/, "");
+      if (action === "create" || action === "update") {
+        decided.set(code, false);
+      } else if (action === "draft") {
+        if (entry.message.includes(ALREADY_DRAFT_MARK)) continue;
+        decided.set(code, entry.level !== "error");
+      }
+    }
+  }
+  return new Set([...decided].filter(([, drafted]) => drafted).map(([code]) => code));
+}
+
 async function finishRun(supabase: SupabaseClient, result: SyncResult) {
   if (!result.runId) return;
   await supabase
@@ -462,8 +521,12 @@ async function finishRun(supabase: SupabaseClient, result: SyncResult) {
           level: item.result === "error" ? "error" : "info",
           productCode: item.code,
           message: `${item.action}${item.reason ? ` (${item.reason})` : ""}${
-            item.error ? `: ${item.error}` : ""
-          }`,
+            item.action === "draft"
+              ? item.previousStatus === "ACTIVE"
+                ? ` ${DRAFTED_MARK}`
+                : ` ${ALREADY_DRAFT_MARK}`
+              : ""
+          }${item.error ? `: ${item.error}` : ""}`,
         })),
         ...(result.inventory ?? [])
           .filter((item) => item.current !== item.target)
@@ -491,7 +554,8 @@ function requireConfig(): ShopifyConfig {
 /**
  * Alleen varianten die op een (niet-geannuleerde) inkooporder staan gaan naar
  * de webshop: een maat of kleur die niet wordt ingekocht krijgt nooit
- * voorraad. Een artikel zonder ingekochte varianten wordt overgeslagen.
+ * voorraad. Een artikel waar nog niets van is ingekocht gaat met al zijn
+ * varianten mee (voorraad 0).
  */
 async function loadSellableProducts(supabase: SupabaseClient, organizationId: string) {
   const products = await loadStitchProducts(supabase, organizationId);
@@ -505,18 +569,21 @@ async function loadSellableProducts(supabase: SupabaseClient, organizationId: st
     organizationId,
     products.flatMap((product) => product.variants.map((variant) => variant.id)),
   );
-  return products.map((product) => ({
-    ...product,
-    variants: product.variants.filter((variant) => (stock.get(variant.id)?.purchased ?? 0) > 0),
-    sizes: product.sizes.filter((size) =>
-      product.variants.some(
-        (variant) => variant.size === size && (stock.get(variant.id)?.purchased ?? 0) > 0,
+  const isPurchased = (variant: StitchProduct["variants"][number]) =>
+    (stock.get(variant.id)?.purchased ?? 0) > 0;
+  return products.map((product) => {
+    // Nog niets ingekocht: het artikel staat met al zijn varianten in de
+    // webshop, op uitverkocht. Alleen een deels ingekocht artikel wordt gefilterd.
+    if (!product.variants.some(isPurchased)) return { ...product, unpurchasedVariants: 0 };
+    return {
+      ...product,
+      variants: product.variants.filter(isPurchased),
+      sizes: product.sizes.filter((size) =>
+        product.variants.some((variant) => variant.size === size && isPurchased(variant)),
       ),
-    ),
-    unpurchasedVariants: product.variants.filter(
-      (variant) => !((stock.get(variant.id)?.purchased ?? 0) > 0),
-    ).length,
-  }));
+      unpurchasedVariants: product.variants.filter((variant) => !isPurchased(variant)).length,
+    };
+  });
 }
 
 export async function runProductSync(
@@ -624,7 +691,16 @@ export async function runProductSync(
       if (first) shopifyIdByProduct.set(product.id, first);
     }
 
-    const states = await fetchProductStates(config, [...new Set(shopifyIdByProduct.values())]);
+    const draftIds = plan
+      .filter((entry) => entry.action === "draft" && entry.shopifyProductId)
+      .map((entry) => entry.shopifyProductId as string);
+    const states = await fetchProductStates(config, [
+      ...new Set([...shopifyIdByProduct.values(), ...draftIds]),
+    ]);
+    for (const entry of plan.filter((item) => item.action === "draft" && item.shopifyProductId)) {
+      entry.previousStatus = states.get(entry.shopifyProductId as string)?.status;
+    }
+    const syncDrafted = await loadSyncDraftedCodes(supabase, organizationId);
 
     // Koppeling naar een product dat in Shopify verwijderd is: opnieuw aanmaken.
     for (const [productId, shopifyId] of shopifyIdByProduct) {
@@ -659,8 +735,10 @@ export async function runProductSync(
         });
       }
 
+      const reactivate = existing?.status === "DRAFT" && syncDrafted.has(product.code);
       const built = buildProductSetInput({
         product,
+        activate: reactivate,
         existing,
         mediaMap,
         signedUrls,
@@ -683,6 +761,9 @@ export async function runProductSync(
         code: product.code,
         name: product.name,
         action: existing ? "update" : "create",
+        reason: reactivate ? "weer actief, de sync had het op concept gezet" : undefined,
+        previousStatus: existing?.status,
+        reactivate: reactivate || undefined,
         shopifyProductId: existing?.id,
         variants: product.variants.length,
         variantsRemoved: built.variantsRemoved,
@@ -773,6 +854,12 @@ export async function runProductSync(
 
     // Niet meer actief in Stitch: in Shopify op concept zetten.
     for (const item of plan.filter((entry) => entry.action === "draft")) {
+      if (item.previousStatus !== "ACTIVE") {
+        item.reason = `${item.reason}; ${
+          item.previousStatus ? "staat al op concept" : "niet gevonden in Shopify"
+        }`;
+        continue;
+      }
       if (dryRun || !item.shopifyProductId) continue;
       try {
         const data = await shopifyGraphQL<{
@@ -801,7 +888,9 @@ export async function runProductSync(
     result.summary = {
       create: count("create"),
       update: count("update"),
-      draft: count("draft"),
+      draft: plan.filter((entry) => entry.action === "draft" && entry.previousStatus === "ACTIVE").length,
+      alreadyDraft: plan.filter((entry) => entry.action === "draft" && entry.previousStatus !== "ACTIVE").length,
+      reactivate: plan.filter((entry) => entry.reactivate).length,
       skip: count("skip"),
       errors,
     };
