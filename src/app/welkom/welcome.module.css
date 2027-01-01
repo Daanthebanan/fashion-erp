@@ -1,0 +1,58 @@
+.page { min-height: 100vh; background: #f5f7fb; color: #071a35; font-size: 17px; }
+
+.hero { position: relative; background: radial-gradient(circle at 62% 42%, #0d315b, #04172f 68%); color: #fff; padding: 0 max(24px, calc((100vw - 1160px) / 2)) 92px; }
+
+.header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 26px 0; }
+.brand { display: flex; align-items: center; gap: 10px; font-size: 18px; white-space: nowrap; }
+.brand img { border-radius: 11px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .22); }
+.brand span { color: #e8aa53; }
+.nav { display: flex; align-items: center; gap: 22px; font-size: 16px; }
+.nav a { color: #fff; }
+.nav a:hover { text-decoration: underline; }
+.nav .login { border: 1px solid rgba(255, 255, 255, .5); border-radius: 8px; padding: 9px 18px; font-weight: 600; }
+.nav .login:hover { background: #fff; color: #071a35; text-decoration: none; }
+
+.columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.02fr); align-items: center; gap: 64px; padding: 64px 0 56px; }
+.hero h1 { margin: 0; font-size: clamp(42px, 5.4vw, 70px); font-weight: 700; letter-spacing: -.03em; line-height: 1.04; text-wrap: balance; }
+.intro { max-width: 520px; margin: 24px 0 34px; color: #c9d6e6; font-size: 19px; line-height: 1.55; text-wrap: pretty; }
+.instagram { display: inline-flex; align-items: center; gap: 12px; border-radius: 10px; background: #e8aa53; padding: 16px 26px; color: #04172f; font-size: 18px; font-weight: 700; }
+.instagram:hover { background: #f2bd70; }
+.page a:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.hint { margin: 16px 0 0; color: #c9d6e6; font-size: 16px; }
+
+.order { margin: 0; border-radius: 12px; background: #fff; box-shadow: 0 28px 70px rgba(0, 0, 0, .38); padding: 26px 28px 20px; color: #071a35; }
+.orderHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 20px; }
+.orderHead span { border-radius: 6px; background: #e8f6ef; padding: 5px 12px; color: #17704a; font-size: 14px; font-weight: 650; }
+.order table { width: 100%; margin-top: 14px; border-collapse: separate; border-spacing: 5px 9px; text-align: center; font-variant-numeric: tabular-nums; }
+.order thead th { color: #526078; font-size: 14px; font-weight: 500; }
+.order tbody th { text-align: left; font-size: 16px; font-weight: 650; line-height: 1.35; white-space: nowrap; }
+.order small { display: flex; align-items: center; gap: 7px; color: #526078; font-size: 14px; font-weight: 400; }
+.order i { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .15); }
+.order td { font-size: 17px; font-weight: 600; }
+.order td span { display: block; min-width: 36px; border: 1px solid #cfd7e3; border-radius: 6px; line-height: 42px; }
+.order p { margin: 10px 0 0; border-top: 1px solid #dfe5ee; padding-top: 14px; font-size: 18px; font-weight: 700; }
+
+.thread { position: absolute; right: 0; bottom: 40px; left: 0; height: 3px; background: repeating-linear-gradient(90deg, #e8aa53 0 14px, transparent 14px 25px); }
+
+.features { max-width: 1208px; margin: 0 auto; padding: 72px 24px 88px; }
+.features h2 { margin: 0 0 34px; font-size: 34px; font-weight: 700; letter-spacing: -.025em; line-height: 1.15; }
+.features dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 34px 48px; margin: 0; }
+.features dt { font-size: 19px; font-weight: 650; }
+.features dd { margin: 6px 0 0; color: #526078; line-height: 1.5; text-wrap: pretty; }
+
+@media (max-width: 920px) {
+  .columns { grid-template-columns: minmax(0, 1fr); gap: 48px; padding: 36px 0 40px; }
+  .features dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 560px) {
+  .hero { padding-right: 20px; padding-left: 20px; }
+  .brand > span { display: none; }
+  .nav { gap: 16px; }
+  .order { padding: 18px 14px 16px; }
+  .order table { border-spacing: 3px 8px; }
+  .order tbody th { font-size: 14px; }
+  .order td span { min-width: 28px; }
+  .features { padding: 52px 20px 64px; }
+  .features dl { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+}

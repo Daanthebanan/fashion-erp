@@ -6,7 +6,7 @@ import {
   agentMayOpenPage,
 } from "@/lib/auth/agent-routes";
 
-const publicPaths = ["/login", "/auth/callback", "/auth/confirm"];
+const publicPaths = ["/login", "/auth/callback", "/auth/confirm", "/welkom"];
 
 // De orderportal: een klant zonder account opent een orderbevestiging via
 // de link en de code uit de mail. Alleen de routes met een token zijn
@@ -60,6 +60,14 @@ export async function updateSession(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   if (!user && !isPublicPath(pathname)) {
+    // Wie zonder inlog op de voordeur komt, ziet eerst wat Stitch is.
+    if (pathname === "/") {
+      const welcomeUrl = request.nextUrl.clone();
+      welcomeUrl.pathname = "/welkom";
+      welcomeUrl.search = "";
+      return NextResponse.redirect(welcomeUrl);
+    }
+
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
     loginUrl.searchParams.set("next", pathname);

@@ -14,6 +14,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     pathname === "/login" ||
     pathname.startsWith("/login/") ||
     pathname.startsWith("/auth/") ||
+    // Openbare pagina voor bezoekers zonder account.
+    pathname === "/welkom" ||
+    pathname.startsWith("/welkom/") ||
     // De orderportal is voor klanten zonder account: geen Stitch-menu en
     // geen bedrijfsdata laden.
     pathname.startsWith("/portal/order/")
