@@ -296,6 +296,22 @@ export function ArticleForm({
       initialProduct?.sizes ?? [],
     );
 
+  // Magazijn voor de beginvoorraad (leeg = standaardmagazijn).
+  const [stockLocations, setStockLocations] = useState<{ id: string; code: string; name: string }[]>([]);
+  const [stockLocationId, setStockLocationId] = useState("");
+  useEffect(() => {
+    let active = true;
+    fetch("/api/stock-locations", { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : []))
+      .then((rows: { id: string; code: string; name: string }[]) => {
+        if (active && Array.isArray(rows)) setStockLocations(rows);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const [stockByVariant, setStockByVariant] =
     useState<Record<string, number>>(() => {
       if (!initialProduct) {
@@ -718,6 +734,7 @@ export function ArticleForm({
       colors: selectedColors,
       sizes: selectedSizes,
       stockByVariant,
+      initialStockLocationId: stockLocationId || stockLocations[0]?.id || "",
       importedVariants: variantRows.map((variant) => {
         const existing = initialProduct?.variants.find(
           (item) =>
@@ -1098,6 +1115,23 @@ export function ArticleForm({
               <div className={styles.eanAvailability}>
                 <strong>{getAvailableEans({ includeAssignedToProductId: initialProduct?.id }).length}</strong> vrije EAN-codes voor <strong>{variantRows.length}</strong> varianten
               </div>
+            )}
+
+            {stockLocations.length > 0 && (
+              <label className={styles.stockLocation}>
+                <span>Magazijn voor de beginvoorraad</span>
+                <select
+                  value={stockLocationId || stockLocations[0]?.id || ""}
+                  onChange={(event) => setStockLocationId(event.target.value)}
+                >
+                  {stockLocations.map((location) => (
+                    <option key={location.id} value={location.id}>
+                      {location.name}
+                      {location.code ? ` (${location.code})` : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
             )}
 
             {/* Zoals op de verkooporder: per kleur één regel, de maten naast elkaar. */}
