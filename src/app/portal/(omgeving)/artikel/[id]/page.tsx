@@ -8,7 +8,7 @@ import {
 } from "@/lib/portal/server";
 import { ArticleGallery } from "./article-gallery";
 import { OrderMatrix } from "./order-matrix";
-import { formatMoney } from "@/lib/portal/i18n";
+import { formatMoney, formatMonth } from "@/lib/portal/i18n";
 import styles from "../../../portal-app.module.css";
 
 export default async function PortalArticlePage({
@@ -119,6 +119,9 @@ export default async function PortalArticlePage({
               available: variant.available,
               soldOut: variant.soldOut,
               price: variant.price,
+              inStock: variant.inStock,
+              preOrder: variant.preOrder,
+              expected: formatMonth(variant.expectedDate, language),
             }))}
             maxVisible={profile.settings.maxVisiblePerSize}
             language={language}
@@ -132,6 +135,9 @@ export default async function PortalArticlePage({
               toCart: t("navCart"),
               addedShort: t("addedShort"),
               chooseQuantity: t("chooseQuantity"),
+              delivery: t("availability"),
+              inStock: t("inStockLabel"),
+              preOrder: t("preOrderLabel"),
             }}
           />
         </section>

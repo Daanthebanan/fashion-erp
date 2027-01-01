@@ -26,6 +26,7 @@ type AvailabilityProduct = {
 };
 
 type View = "available" | "all";
+type Delivery = "" | "voorraad" | "preorder";
 
 const sizeOrder = ["XXXS", "XXS", "XS", "S", "M", "L", "XL", "XXL", "XXXL"];
 
@@ -53,6 +54,7 @@ export default function AvailabilityPage() {
   const [collection, setCollection] = useState("");
   const [search, setSearch] = useState("");
   const [view, setView] = useState<View>("available");
+  const [delivery, setDelivery] = useState<Delivery>("");
 
   useEffect(() => {
     async function load() {
@@ -103,12 +105,18 @@ export default function AvailabilityPage() {
           `${row.product.code} ${row.product.name} ${row.color}`.toLowerCase().includes(term),
       )
       .filter((row) => view === "all" || row.total > 0)
+      // Op voorraad: er ligt nu iets. Pre-order: alleen nog te leveren uit inkoop.
+      .filter(
+        (row) =>
+          !delivery ||
+          (delivery === "voorraad" ? row.stock > 0 : row.total > row.stock),
+      )
       .sort(
         (a, b) =>
           a.product.name.localeCompare(b.product.name, "nl") ||
           a.color.localeCompare(b.color, "nl"),
       );
-  }, [products, collection, search, view]);
+  }, [products, collection, search, view, delivery]);
 
   const sizes = useMemo(
     () => sortSizes([...new Set(rows.flatMap((row) => Object.keys(row.bySize)))]),
@@ -132,6 +140,14 @@ export default function AvailabilityPage() {
           <select value={view} onChange={(event) => setView(event.target.value as View)}>
             <option value="available">Nog te verkopen</option>
             <option value="all">Alle artikelen</option>
+          </select>
+        </label>
+        <label>
+          Levering
+          <select value={delivery} onChange={(event) => setDelivery(event.target.value as Delivery)}>
+            <option value="">Alles</option>
+            <option value="voorraad">Op voorraad</option>
+            <option value="preorder">Pre-order</option>
           </select>
         </label>
         <label>
@@ -203,6 +219,24 @@ export default function AvailabilityPage() {
                     <td>
                       {row.colorCode ? `${row.colorCode} ` : ""}
                       {row.color}
+                      {row.total > 0 && (
+                        <div>
+                          <span
+                            style={{
+                              display: "inline-block",
+                              marginTop: 4,
+                              borderRadius: 3,
+                              padding: "1px 6px",
+                              fontSize: 11,
+                              fontWeight: 600,
+                              background: row.stock > 0 ? "#e7f5ec" : "#111111",
+                              color: row.stock > 0 ? "#146c3a" : "#ffffff",
+                            }}
+                          >
+                            {row.stock > 0 ? "Op voorraad" : "Pre-order"}
+                          </span>
+                        </div>
+                      )}
                     </td>
                     <td>{row.product.collection}</td>
                     {sizes.map((size) => {

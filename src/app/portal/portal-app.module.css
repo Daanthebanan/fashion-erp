@@ -841,3 +841,41 @@
   background: var(--success);
   transition: background 0.2s ease;
 }
+
+/* Label op voorraad / pre-order, linksonder op de foto. */
+.stockBadge {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  border-radius: 3px;
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.stockIn {
+  background: #e7f5ec;
+  color: #146c3a;
+}
+
+.stockPre {
+  background: #111111;
+  color: #ffffff;
+}
+
+.stockTag {
+  display: inline-block;
+  border-radius: 3px;
+  padding: 1px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.stockWhen {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}

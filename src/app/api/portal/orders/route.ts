@@ -102,10 +102,10 @@ export async function POST(request: Request) {
   const [{ data: purchasedRows }, { data: soldRows }, { data: variantRows }] = await Promise.all([
     admin
       .from("purchase_order_lines")
-      .select("variant_id, ordered_quantity, purchase_orders!inner(organization_id, status)")
+      .select("variant_id, ordered_quantity, received_quantity, purchase_orders!inner(organization_id, status, expected_delivery_date)")
       .in("variant_id", variantIds)
       .eq("purchase_orders.organization_id", organizationId)
-      .neq("purchase_orders.status", "Geannuleerd"),
+      .not("purchase_orders.status", "in", "(Geannuleerd,Concept)"),
     admin
       .from("sales_order_lines")
       .select("variant_id, quantity, sales_orders!inner(organization_id, status)")
@@ -116,9 +116,17 @@ export async function POST(request: Request) {
   ]);
 
   const free = new Map<string, number>();
+  // Zelfde regel als de collectie: wat binnen is, plus wat besteld is met een
+  // verwachte leverdatum (pre-order). Concept-inkoop telt niet mee.
   for (const row of (purchasedRows ?? []) as Row[]) {
     const id = String(row.variant_id);
-    free.set(id, (free.get(id) ?? 0) + Number(row.ordered_quantity || 0));
+    const order = (Array.isArray(row.purchase_orders) ? row.purchase_orders[0] : row.purchase_orders) as Row | null;
+    const received = Number(row.received_quantity || 0);
+    const incoming =
+      order && String(order.status) !== "Ontvangen" && order.expected_delivery_date
+        ? Math.max(Number(row.ordered_quantity || 0) - received, 0)
+        : 0;
+    free.set(id, (free.get(id) ?? 0) + received + incoming);
   }
   for (const row of (soldRows ?? []) as Row[]) {
     const id = String(row.variant_id);
