@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { AccessError, getAccess, requireInternal } from "@/lib/auth/access";
-import { isPricingCollection, pricingConfig } from "@/lib/pricing/server";
+import { isMissingTable, isPricingCollection, pricingConfig } from "@/lib/pricing/server";
 
 export const dynamic = "force-dynamic";
 
@@ -33,6 +33,12 @@ export async function PUT(
       .select("*")
       .single();
 
+    if (error && isMissingTable(error)) {
+      throw new AccessError(
+        "Prijzen opslaan kan pas als de nieuwe prijstabellen in de database staan (migratie 202701010001).",
+        503,
+      );
+    }
     if (error) throw new AccessError(error.message, 500);
     return NextResponse.json(config.fromRow(data as Record<string, unknown>));
   } catch (error) {

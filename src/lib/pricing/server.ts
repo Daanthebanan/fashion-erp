@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  defaultPriceLists,
   safeMoney,
   type PriceAgreement,
   type PriceList,
@@ -49,12 +50,15 @@ type CollectionConfig<T> = {
    * gelijke voorwaarden bepaalt die volgorde welke regel wint.
    */
   newestFirst: boolean;
+  /** Waar deze gegevens vóór de migratie stonden (shared_application_state). */
+  legacyKey: string;
   fromRow: (row: Row) => T;
   toRow: (organizationId: string, item: Row) => Row;
 };
 
 const priceLists: CollectionConfig<PriceList> = {
   table: "price_lists",
+  legacyKey: "fashion-erp-price-lists-v1",
   newestFirst: false,
   fromRow: (row) => ({
     id: text(row.id),
@@ -79,6 +83,7 @@ const priceLists: CollectionConfig<PriceList> = {
 
 const priceAgreements: CollectionConfig<PriceAgreement> = {
   table: "price_agreements",
+  legacyKey: "fashion-erp-price-agreements-v1",
   newestFirst: false,
   fromRow: (row) => ({
     id: text(row.id),
@@ -111,6 +116,7 @@ const priceAgreements: CollectionConfig<PriceAgreement> = {
 
 const scheduledPrices: CollectionConfig<ScheduledArticlePrice> = {
   table: "scheduled_article_prices",
+  legacyKey: "fashion-erp-scheduled-article-prices-v1",
   newestFirst: true,
   fromRow: (row) => ({
     id: text(row.id),
@@ -145,6 +151,7 @@ const scheduledPrices: CollectionConfig<ScheduledArticlePrice> = {
 
 const promotions: CollectionConfig<PricingPromotion> = {
   table: "pricing_promotions",
+  legacyKey: "fashion-erp-pricing-promotions-v1",
   newestFirst: true,
   fromRow: (row) => ({
     id: text(row.id),
@@ -199,8 +206,50 @@ async function loadTable<T>(
     .eq("organization_id", organizationId)
     .order("created_at", { ascending: !config.newestFirst });
 
-  if (error) throw new Error(error.message);
+  if (error) {
+    if (isMissingTable(error)) return loadLegacy(supabase, organizationId, config);
+    throw new Error(error.message);
+  }
   return ((data ?? []) as Row[]).map(config.fromRow);
+}
+
+/** De tabel bestaat nog niet: de migratie is nog niet uitgevoerd. */
+export function isMissingTable(error: { code?: string; message?: string }) {
+  return (
+    error.code === "42P01" ||
+    error.code === "PGRST205" ||
+    /could not find the table|does not exist/i.test(error.message ?? "")
+  );
+}
+
+/**
+ * Overgang: zolang de migratie niet is uitgevoerd, leest Stitch de prijzen
+ * nog (alleen lezen) van de oude plek. Zo werkt deze versie ook tegen een
+ * database zonder de nieuwe tabellen. Opslaan kan pas na de migratie.
+ */
+async function loadLegacy<T>(
+  supabase: SupabaseClient,
+  organizationId: string,
+  config: CollectionConfig<T>,
+): Promise<T[]> {
+  const { data, error } = await supabase
+    .from("shared_application_state")
+    .select("storage_value")
+    .eq("organization_id", organizationId)
+    .eq("storage_key", config.legacyKey)
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+
+  const fallback = (config.table === "price_lists" ? defaultPriceLists : []) as T[];
+  if (!data) return fallback;
+
+  try {
+    const parsed = JSON.parse(String(data.storage_value)) as unknown;
+    return Array.isArray(parsed) ? (parsed as T[]) : fallback;
+  } catch {
+    return fallback;
+  }
 }
 
 /** Alle prijsgegevens van een organisatie, zoals de app ze gebruikt. */
