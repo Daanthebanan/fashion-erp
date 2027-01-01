@@ -297,3 +297,32 @@
       repeat(2, minmax(0, 1fr));
   }
 }
+
+/* ---------- Exact-cockpit uitstraling (alleen vormgeving) ---------- */
+.metricLink :global(.metric-label) {
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.metricTop :global(.metric-value),
+.metricLink :global(.metric-value) {
+  margin-top: 6px;
+  color: var(--primary);
+  font-size: 28px;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+
+.metricIcon {
+  width: 34px;
+  height: 30px;
+  border-radius: 3px;
+  background: var(--primary);
+  box-shadow: none;
+}
+
+.metricIcon svg {
+  width: 17px;
+  height: 17px;
+}

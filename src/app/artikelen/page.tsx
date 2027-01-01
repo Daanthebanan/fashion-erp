@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   useEffect,
@@ -20,8 +19,28 @@ import {
   type SortDirection,
 } from "@/components/articles/articles-grid-toolbar";
 import { BulkActionToolbar } from "@/components/articles/bulk-action-toolbar";
-import { PageHeader } from "@/components/ui/page-header";
-import { StatusBadge } from "@/components/ui/status-badge";
+import {
+  DataList,
+  DetailLink,
+  DetailNotice,
+  FilterBar,
+  FilterChecks,
+  FilterColumn,
+  FilterField,
+  FilterLookup,
+  FilterSelect,
+  ListCard,
+  ListHeader,
+  ListLinkButton,
+  StatusDot,
+  downloadCsv,
+  formatAmount,
+  matchesWords,
+  sumBy,
+  uniqueOptions,
+  type ListColumn,
+} from "@/components/ui/exact-list";
+import { productTabs } from "@/components/ui/exact-list/tabs";
 import {
   deleteProduct,
   fetchProducts,
@@ -42,6 +61,9 @@ type StatusTone =
   | "danger"
   | "info"
   | "neutral";
+
+const STOCK_OPTIONS = ["Op voorraad", "Lage voorraad", "Geen voorraad"] as const;
+type StockOption = (typeof STOCK_OPTIONS)[number];
 
 const defaultVisibleColumns: ArticleColumnKey[] = [
   "code",
@@ -67,13 +89,6 @@ function getStatusTone(
   }
 
   return "neutral";
-}
-
-function formatCurrency(value: number) {
-  return new Intl.NumberFormat("nl-NL", {
-    style: "currency",
-    currency: "EUR",
-  }).format(value);
 }
 
 function productToInput(
@@ -156,6 +171,20 @@ export default function ArtikelenPage() {
     useState("Alle collecties");
   const [status, setStatus] =
     useState("Actief");
+  const [supplierFilter, setSupplierFilter] = useState("");
+  const [typeFilter, setTypeFilter] = useState("");
+  const [materialFilter, setMaterialFilter] = useState("");
+  const [stockFilter, setStockFilter] = useState<StockOption[]>([]);
+  // Filters gelden pas na "Toepassen".
+  const [applied, setApplied] = useState({
+    search: "",
+    collection: "Alle collecties",
+    status: "Actief",
+    supplier: "",
+    type: "",
+    material: "",
+    stock: [] as StockOption[],
+  });
   const [message, setMessage] =
     useState("");
   const [error, setError] = useState("");
@@ -235,49 +264,68 @@ export default function ArtikelenPage() {
     [collections],
   );
 
+  const lookupOptions = useMemo(
+    () => ({
+      supplier: uniqueOptions(products.map((p) => p.supplier && { value: p.supplier })),
+      type: uniqueOptions(
+        products.map((p) => {
+          const type = p.garmentType || p.category;
+          return type && { value: type };
+        }),
+      ),
+      material: uniqueOptions(products.map((p) => p.material && { value: p.material })),
+    }),
+    [products],
+  );
+
   const filteredProducts = useMemo(() => {
-    const normalizedSearch = search
-      .trim()
-      .toLowerCase();
-
+    const a = applied;
     return products.filter((product) => {
-      const matchesSearch =
-        !normalizedSearch ||
-        [
-          product.name,
-          product.code,
-          product.supplier,
-          product.supplierProductCode,
-          product.category,
-          product.garmentType,
-          product.material,
-          product.fit,
-          product.colorFamily,
-        ]
-          .join(" ")
-          .toLowerCase()
-          .includes(normalizedSearch);
-
-      const matchesCollection =
-        collection === "Alle collecties" ||
-        product.collection === collection;
-
-      const matchesStatus =
-        status === "Alle statussen" ||
-        product.status === status;
-
-      return (
-        matchesSearch &&
-        matchesCollection &&
-        matchesStatus
-      );
+      if (
+        a.search &&
+        !matchesWords(
+          [
+            product.name,
+            product.code,
+            product.supplier,
+            product.supplierProductCode,
+            product.category,
+            product.garmentType,
+            product.material,
+            product.fit,
+            product.colorFamily,
+          ].join(" "),
+          a.search,
+        )
+      ) {
+        return false;
+      }
+      if (a.collection !== "Alle collecties" && product.collection !== a.collection) {
+        return false;
+      }
+      if (a.status !== "Alle statussen" && product.status !== a.status) return false;
+      if (a.supplier && !matchesWords(product.supplier ?? "", a.supplier)) return false;
+      if (
+        a.type &&
+        !matchesWords(`${product.garmentType ?? ""} ${product.category ?? ""}`, a.type)
+      ) {
+        return false;
+      }
+      if (a.material && !matchesWords(product.material ?? "", a.material)) return false;
+      if (a.stock.length > 0) {
+        const stock = getProductStock(product);
+        const matchesStock = a.stock.some((option) =>
+          option === "Op voorraad"
+            ? stock > 10
+            : option === "Lage voorraad"
+              ? stock > 0 && stock <= 10
+              : stock <= 0,
+        );
+        if (!matchesStock) return false;
+      }
+      return true;
     });
-  }, [
-    products,
-    search,
-    collection,
-    status,
-  ]);
+  }, [products, applied]);
 
   const sortedProducts = useMemo(() => {
     return [...filteredProducts].sort(
@@ -363,36 +411,6 @@ export default function ArtikelenPage() {
     column: ArticleColumnKey,
   ) {
     return visibleColumns.includes(column);
-  }
-
-  function toggleProductSelection(
-    productId: string,
-  ) {
-    setSelectedIds((current) =>
-      current.includes(productId)
-        ? current.filter(
-            (id) => id !== productId,
-          )
-        : [...current, productId],
-    );
-  }
-
-  function toggleAllVisibleProducts() {
-    setSelectedIds((current) => {
-      if (allVisibleSelected) {
-        return current.filter(
-          (id) =>
-            !visibleProductIds.includes(id),
-        );
-      }
-
-      return Array.from(
-        new Set([
-          ...current,
-          ...visibleProductIds,
-        ]),
-      );
-    });
   }
 
   async function archiveSelectedProducts() {
@@ -582,17 +600,163 @@ export default function ArtikelenPage() {
     URL.revokeObjectURL(url);
   }
 
-  const totalStock = products.reduce(
-    (total, product) =>
-      total + getProductStock(product),
-    0,
-  );
+  function applyFilters() {
+    setApplied({
+      search,
+      collection,
+      status,
+      supplier: supplierFilter,
+      type: typeFilter,
+      material: materialFilter,
+      stock: stockFilter,
+    });
+  }
 
   function resetFilters() {
     setSearch("");
     setCollection("Alle collecties");
     setStatus("Actief");
+    setSupplierFilter("");
+    setTypeFilter("");
+    setMaterialFilter("");
+    setStockFilter([]);
+    setApplied({
+      search: "",
+      collection: "Alle collecties",
+      status: "Actief",
+      supplier: "",
+      type: "",
+      material: "",
+      stock: [],
+    });
   }
+
+  function exportProductsCsv(rows: Product[]) {
+    downloadCsv(
+      "stitch-artikelen.csv",
+      ["Artikelcode", "Artikel", "Collectie", "Type", "Materiaal", "Pasvorm", "Maten", "Voorraad", "Wholesaleprijs", "Status"],
+      rows.map((product) => [
+        product.code,
+        product.name,
+        product.collection,
+        product.garmentType || product.category,
+        product.material,
+        product.fit,
+        product.sizes.join(" "),
+        getProductStock(product),
+        formatAmount(product.wholesalePrice),
+        product.status === "Inactief" ? "Gearchiveerd" : product.status,
+      ]),
+    );
+  }
+
+  const allColumns: (ListColumn<Product> & { columnKey?: ArticleColumnKey })[] = [
+    {
+      key: "code",
+      columnKey: "code",
+      header: "Code",
+      render: (p) => p.code,
+      sortValue: (p) => p.code,
+    },
+    {
+      key: "details",
+      header: "Details",
+      align: "center",
+      narrow: true,
+      render: (p) => (
+        <DetailLink label="Eigenschappen" onClick={() => setPropertiesProduct(p)} />
+      ),
+    },
+    {
+      key: "name",
+      columnKey: "name",
+      header: "Omschrijving",
+      render: (p) => (
+        <>
+          {p.name}
+          {p.supplierProductCode ? (
+            <span style={{ color: "var(--text-muted)", marginLeft: 8 }}>
+              {p.supplierProductCode}
+            </span>
+          ) : null}
+        </>
+      ),
+      sortValue: (p) => p.name,
+    },
+    {
+      key: "sizes",
+      header: "Maten",
+      render: (p) => p.sizes.join(" · ") || "—",
+    },
+    {
+      key: "collection",
+      columnKey: "collection",
+      header: "Collectie",
+      render: (p) => p.collection || "—",
+      sortValue: (p) => p.collection,
+    },
+    {
+      key: "garmentType",
+      columnKey: "garmentType",
+      header: "Type",
+      render: (p) => p.garmentType || p.category || "—",
+      sortValue: (p) => p.garmentType || p.category || "",
+    },
+    {
+      key: "material",
+      columnKey: "material",
+      header: "Materiaal",
+      render: (p) => p.material || "—",
+      sortValue: (p) => p.material,
+    },
+    {
+      key: "fit",
+      columnKey: "fit",
+      header: "Pasvorm",
+      render: (p) => p.fit || "—",
+      sortValue: (p) => p.fit,
+    },
+    {
+      key: "stock",
+      columnKey: "stock",
+      header: "Voorraad",
+      align: "right",
+      render: (p) => {
+        const stock = getProductStock(p);
+        return (
+          <span style={stock <= 10 ? { color: "var(--warning)", fontWeight: 600 } : undefined}>
+            {stock}
+          </span>
+        );
+      },
+      sortValue: (p) => getProductStock(p),
+      total: (rows) => sumBy(rows, getProductStock),
+    },
+    {
+      key: "wholesalePrice",
+      columnKey: "wholesalePrice",
+      header: "Verkoopprijs",
+      align: "right",
+      render: (p) => formatAmount(p.wholesalePrice),
+      sortValue: (p) => p.wholesalePrice,
+    },
+    {
+      key: "status",
+      columnKey: "status",
+      header: "Status",
+      render: (p) => (
+        <StatusDot
+          label={p.status === "Inactief" ? "Gearchiveerd" : p.status}
+          tone={getStatusTone(p.status)}
+        />
+      ),
+      sortValue: (p) => p.status,
+    },
+  ];
+
+  const articleColumns = allColumns.filter(
+    (column) => !column.columnKey || isColumnVisible(column.columnKey),
+  );
 
   async function archiveProduct(
     product: Product,
@@ -693,473 +857,146 @@ export default function ArtikelenPage() {
 
   return (
     <div>
-      <PageHeader
-        eyebrow="Assortiment"
+      <ListHeader
         title="Artikelen"
-        description="Beheer artikelen, Product DNA, prijzen, varianten en voorraad."
-        action={
-          <Link
-            href="/artikelen/nieuw"
-            className="button button-primary"
-          >
-            + Nieuw artikel
-          </Link>
-        }
+        tabs={productTabs("artikelen")}
+        primaryAction={{ label: "Nieuw", href: "/artikelen/nieuw" }}
+        menu={[
+          { label: "Artikelen importeren", href: "/artikelen/import" },
+          {
+            label: "Exporteren naar CSV",
+            onClick: () => exportProductsCsv(sortedProducts),
+          },
+        ]}
       />
 
       {message && (
-        <div className="master-data-success">
-          ✓ {message}
-        </div>
+        <DetailNotice tone="success">{message}</DetailNotice>
       )}
 
-      {error && (
-        <div className="master-data-error">
-          ! {error}
-        </div>
-      )}
+      {error && <DetailNotice tone="danger">{error}</DetailNotice>}
 
-      <section className="article-summary-grid">
-        <article className="metric-card">
-          <div className="metric-label">
-            Totaal artikelen
-          </div>
-          <div className="metric-value">
-            {isLoaded
-              ? products.length
-              : "—"}
-          </div>
-          <div className="metric-detail">
-            inclusief gearchiveerd
-          </div>
-        </article>
-
-        <article className="metric-card">
-          <div className="metric-label">
-            Actieve artikelen
-          </div>
-          <div className="metric-value">
-            {isLoaded
-              ? products.filter(
-                  (product) =>
-                    product.status ===
-                    "Actief",
-                ).length
-              : "—"}
-          </div>
-          <div className="metric-detail">
-            beschikbaar voor verkoop
-          </div>
-        </article>
-
-        <article className="metric-card">
-          <div className="metric-label">
-            Totale voorraad
-          </div>
-          <div className="metric-value">
-            {isLoaded
-              ? totalStock
-              : "—"}
-          </div>
-          <div className="metric-detail">
-            stuks over alle varianten
-          </div>
-        </article>
-      </section>
-
-      <section className="content-card">
-        <div className="content-card-toolbar article-toolbar">
-          <div className="table-search">
-            <span>⌕</span>
-            <input
-              type="search"
-              placeholder="Zoek op artikel, DNA-kenmerk of leverancier..."
-              value={search}
-              onChange={(event) =>
-                setSearch(
-                  event.target.value,
-                )
-              }
-            />
-          </div>
-
-          <div className="article-filters">
-            <select
-              className="article-filter-select"
-              value={collection}
-              onChange={(event) =>
-                setCollection(
-                  event.target.value,
-                )
-              }
-            >
-              {collections.map(
-                (item) => (
-                  <option
-                    key={item}
-                    value={item}
-                  >
+      <ListCard>
+        <FilterBar
+          search={search}
+          onSearchChange={setSearch}
+          searchPlaceholder="Artikel, DNA-kenmerk of leverancier"
+          onApply={applyFilters}
+          onReset={resetFilters}
+        >
+          <FilterColumn>
+            <FilterField label="Collectie">
+              <FilterSelect
+                value={collection}
+                onChange={(event) => setCollection(event.target.value)}
+              >
+                {collections.map((item) => (
+                  <option key={item} value={item}>
                     {item}
                   </option>
-                ),
-              )}
-            </select>
-
-            <select
-              className="article-filter-select"
-              value={status}
-              onChange={(event) =>
-                setStatus(
-                  event.target.value,
-                )
-              }
-            >
-              <option value="Actief">
-                Actief
-              </option>
-              <option value="Concept">
-                Concept
-              </option>
-              <option value="Inactief">
-                Gearchiveerd
-              </option>
-              <option value="Alle statussen">
-                Alles
-              </option>
-            </select>
-          </div>
-        </div>
-
-        <div className="article-results-bar">
-          <span>
-            <strong>
-              {sortedProducts.length}
-            </strong>{" "}
-            {sortedProducts.length === 1
-              ? "artikel"
-              : "artikelen"}
-          </span>
-
-          {(search ||
-            collection !==
-              "Alle collecties" ||
-            status !== "Actief") && (
-            <button
-              className="text-button"
-              type="button"
-              onClick={resetFilters}
-            >
-              Filters wissen
-            </button>
-          )}
-        </div>
+                ))}
+              </FilterSelect>
+            </FilterField>
+            <FilterField label="Leverancier">
+              <FilterLookup
+                value={supplierFilter}
+                onValueChange={setSupplierFilter}
+                options={lookupOptions.supplier}
+              />
+            </FilterField>
+            <FilterField label="Type">
+              <FilterLookup
+                value={typeFilter}
+                onValueChange={setTypeFilter}
+                options={lookupOptions.type}
+              />
+            </FilterField>
+          </FilterColumn>
+          <FilterColumn>
+            <FilterField label="Status">
+              <FilterSelect
+                value={status}
+                onChange={(event) => setStatus(event.target.value)}
+              >
+                <option value="Actief">Actief</option>
+                <option value="Concept">Concept</option>
+                <option value="Inactief">Gearchiveerd</option>
+                <option value="Alle statussen">Alles</option>
+              </FilterSelect>
+            </FilterField>
+            <FilterField label="Voorraad">
+              <FilterChecks
+                options={STOCK_OPTIONS}
+                value={stockFilter}
+                onChange={setStockFilter}
+              />
+            </FilterField>
+            <FilterField label="Materiaal">
+              <FilterLookup
+                value={materialFilter}
+                onValueChange={setMaterialFilter}
+                options={lookupOptions.material}
+              />
+            </FilterField>
+          </FilterColumn>
+        </FilterBar>
 
         <ArticlesGridToolbar
           sortKey={sortKey}
           sortDirection={sortDirection}
           visibleColumns={visibleColumns}
           onSortKeyChange={setSortKey}
-          onSortDirectionChange={
-            setSortDirection
-          }
-          onVisibleColumnsChange={
-            setVisibleColumns
-          }
+          onSortDirectionChange={setSortDirection}
+          onVisibleColumnsChange={setVisibleColumns}
         />
 
         <BulkActionToolbar
-          selectedCount={
-            selectedIds.length
-          }
+          selectedCount={selectedIds.length}
           onOpen={() => {
             const product = selectedProducts[0];
-
             if (product) {
               router.push(`/artikelen/${product.id}`);
             }
           }}
-          onEdit={() =>
-            setBulkDrawerOpen(true)
-          }
-          onExport={
-            exportSelectedProducts
-          }
+          onEdit={() => setBulkDrawerOpen(true)}
+          onExport={exportSelectedProducts}
           onArchive={() => {
             void archiveSelectedProducts();
           }}
           onDelete={() => {
             void deleteSelectedProducts();
           }}
-          onClear={() =>
-            setSelectedIds([])
-          }
+          onClear={() => setSelectedIds([])}
         />
 
-        <div className="table-wrapper">
-          <table className="data-table article-table">
-            <thead>
-              <tr>
-                <th
-                  style={{
-                    width: 42,
-                    textAlign: "center",
-                  }}
-                >
-                  <input
-                    ref={selectAllRef}
-                    type="checkbox"
-                    checked={
-                      allVisibleSelected
-                    }
-                    onChange={
-                      toggleAllVisibleProducts
-                    }
-                    aria-label="Alle zichtbare artikelen selecteren"
-                  />
-                </th>
-
-                {isColumnVisible("code") && (
-                  <th>Artikelcode</th>
-                )}
-
-                {isColumnVisible("name") && (
-                  <th>Artikel</th>
-                )}
-
-                <th>Maten</th>
-
-                {isColumnVisible(
-                  "collection",
-                ) && <th>Collectie</th>}
-
-                {isColumnVisible(
-                  "garmentType",
-                ) && <th>Type</th>}
-
-                {isColumnVisible(
-                  "material",
-                ) && <th>Materiaal</th>}
-
-                {isColumnVisible("fit") && (
-                  <th>Pasvorm</th>
-                )}
-
-                {isColumnVisible("stock") && (
-                  <th className="table-number">
-                    Voorraad
-                  </th>
-                )}
-
-                {isColumnVisible(
-                  "wholesalePrice",
-                ) && (
-                  <th className="table-number">
-                    Wholesaleprijs
-                  </th>
-                )}
-
-                {isColumnVisible("status") && (
-                  <th>Status</th>
-                )}
-
-                <th />
-              </tr>
-            </thead>
-
-            <tbody>
-              {sortedProducts.map(
-                (product) => {
-                  const isSelected =
-                    selectedIds.includes(
-                      product.id,
-                    );
-
-                  return (
-                    <tr
-                      key={product.id}
-                      style={{
-                        background:
-                          isSelected
-                            ? "#f2f7fc"
-                            : undefined,
-                      }}
-                    >
-                      <td
-                        style={{
-                          textAlign:
-                            "center",
-                        }}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={
-                            isSelected
-                          }
-                          onChange={() =>
-                            toggleProductSelection(
-                              product.id,
-                            )
-                          }
-                          aria-label={`${product.code} selecteren`}
-                        />
-                      </td>
-
-                      {isColumnVisible(
-                        "code",
-                      ) && (
-                        <td>
-                          <Link
-                            href={`/artikelen/${product.id}`}
-                            className="table-link"
-                          >
-                            {product.code}
-                          </Link>
-                        </td>
-                      )}
-
-                      {isColumnVisible(
-                        "name",
-                      ) && (
-                        <td className="table-primary">
-                          <Link
-                            href={`/artikelen/${product.id}`}
-                            className="table-link"
-                          >
-                            {product.name}
-                          </Link>
-
-                          {product.supplierProductCode && (
-                            <div
-                              style={{
-                                fontSize: 12,
-                                color:
-                                  "#6b7280",
-                                marginTop: 3,
-                              }}
-                            >
-                              Leverancier:{" "}
-                              {
-                                product.supplierProductCode
-                              }
-                            </div>
-                          )}
-                        </td>
-                      )}
-
-                      <td
-                        style={{
-                          whiteSpace:
-                            "nowrap",
-                        }}
-                      >
-                        {product.sizes.join(
-                          " · ",
-                        ) || "—"}
-                      </td>
-
-                      {isColumnVisible(
-                        "collection",
-                      ) && (
-                        <td>
-                          {product.collection ||
-                            "—"}
-                        </td>
-                      )}
-
-                      {isColumnVisible(
-                        "garmentType",
-                      ) && (
-                        <td>
-                          {product.garmentType ||
-                            product.category ||
-                            "—"}
-                        </td>
-                      )}
-
-                      {isColumnVisible(
-                        "material",
-                      ) && (
-                        <td>
-                          {product.material ||
-                            "—"}
-                        </td>
-                      )}
-
-                      {isColumnVisible(
-                        "fit",
-                      ) && (
-                        <td>
-                          {product.fit || "—"}
-                        </td>
-                      )}
-
-                      {isColumnVisible(
-                        "stock",
-                      ) && (
-                        <td
-                          className={`table-number table-primary ${
-                            getProductStock(
-                              product,
-                            ) <= 10
-                              ? "stock-warning"
-                              : ""
-                          }`}
-                        >
-                          {getProductStock(
-                            product,
-                          )}
-                        </td>
-                      )}
-
-                      {isColumnVisible(
-                        "wholesalePrice",
-                      ) && (
-                        <td className="table-number table-primary">
-                          {formatCurrency(
-                            product.wholesalePrice,
-                          )}
-                        </td>
-                      )}
-
-                      {isColumnVisible(
-                        "status",
-                      ) && (
-                        <td>
-                          <StatusBadge
-                            label={
-                              product.status ===
-                              "Inactief"
-                                ? "Gearchiveerd"
-                                : product.status
-                            }
-                            tone={getStatusTone(
-                              product.status,
-                            )}
-                          />
-                        </td>
-                      )}
-
-                    </tr>
-                  );
-                },
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {isLoaded &&
-          sortedProducts.length === 0 && (
-            <div className="article-empty-state">
-              <h2>
-                Geen artikelen gevonden
-              </h2>
-              <p>
-                Pas je zoekterm of filters
-                aan.
-              </p>
-            </div>
-          )}
-      </section>
+        <DataList
+          rows={sortedProducts}
+          columns={articleColumns}
+          getRowKey={(product) => product.id}
+          onRowClick={(product) => router.push(`/artikelen/${product.id}`)}
+          sort={{
+            key: sortKey,
+            direction: sortDirection === "ascending" ? "asc" : "desc",
+          }}
+          onSortChange={(next) => {
+            setSortKey(next.key as ArticleSortKey);
+            setSortDirection(next.direction === "asc" ? "ascending" : "descending");
+          }}
+          selection={{ selected: selectedIds, onChange: setSelectedIds }}
+          emptyMessage={
+            isLoaded
+              ? "Geen artikelen gevonden. Pas je zoekterm of filters aan."
+              : "Artikelen laden..."
+          }
+          footerLeft={
+            <>
+              <ListLinkButton href="/voorraad">Voorraad</ListLinkButton>
+              <ListLinkButton href="/collecties">Collecties</ListLinkButton>
+            </>
+          }
+          resultLabel={(count) => `${count} ${count === 1 ? "artikel" : "artikelen"}`}
+        />
+      </ListCard>
 
       <ArticlePropertiesDrawer
         product={propertiesProduct}

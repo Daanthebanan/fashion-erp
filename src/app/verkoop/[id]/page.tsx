@@ -10,8 +10,24 @@ import {
   useParams,
   useRouter,
 } from "next/navigation";
-import { PageHeader } from "@/components/ui/page-header";
-import { StatusBadge } from "@/components/ui/status-badge";
+import {
+  DetailColumn,
+  DetailField,
+  DetailHeader,
+  DetailLines,
+  DetailNotice,
+  DetailSection,
+  DetailSections,
+  LinesCard,
+  NotesBox,
+  StatusDot,
+  TotalsPanel,
+  exactButton,
+  exactTable,
+  formatAmount,
+  formatListDate,
+  type StatusTone,
+} from "@/components/ui/exact-list";
 import { DocumentActionButtons } from "@/components/documents/document-action-buttons";
 import {
   allocateSalesOrderStock,
@@ -32,23 +48,6 @@ import {
 } from "@/lib/sales";
 import { useAccess } from "@/lib/access-client";
 import styles from "./sales-order-detail.module.css";
-
-function formatCurrency(value: number) {
-  return new Intl.NumberFormat("nl-NL", {
-    style: "currency",
-    currency: "EUR",
-  }).format(value);
-}
-
-function formatDate(value: string) {
-  if (!value) {
-    return "—";
-  }
-
-  return new Intl.DateTimeFormat("nl-NL").format(
-    new Date(`${value}T12:00:00`),
-  );
-}
 
 export default function SalesOrderDetailPage() {
   const params = useParams<{ id: string }>();
@@ -275,42 +274,101 @@ export default function SalesOrderDetailPage() {
     );
   }
 
+  const canEdit =
+    ["Concept", "Bevestigd", "Gereserveerd"].includes(order.status) ||
+    affectedLines.length > 0;
+  const canDeliver =
+    !["Concept", "Verzonden", "Geannuleerd"].includes(order.status) &&
+    order.lines.some((line) => line.reservedQuantity > 0);
+  const canRemove =
+    !isAgent &&
+    ["Concept", "Bevestigd", "Gereserveerd", "Gereed"].includes(order.status);
+  const deliveryStatus =
+    totals.quantity > 0 && totals.deliveredQuantity >= totals.quantity
+      ? "Volledig"
+      : totals.deliveredQuantity > 0
+        ? "Gedeeltelijk"
+        : "Open";
+
+  const preferredSizeOrder = [
+    "XXXS", "XXS", "XS", "S", "M", "L", "XL", "XXL", "XXXL",
+  ];
+  const sizes = Array.from(new Set(order.lines.map((line) => line.size))).sort(
+    (a, b) => {
+      const aIndex = preferredSizeOrder.indexOf(a.toUpperCase());
+      const bIndex = preferredSizeOrder.indexOf(b.toUpperCase());
+      if (aIndex !== -1 && bIndex !== -1) return aIndex - bIndex;
+      if (aIndex !== -1) return -1;
+      if (bIndex !== -1) return 1;
+      return a.localeCompare(b, "nl", { numeric: true });
+    },
+  );
+
+  type LineGroup = {
+    productId: string;
+    productCode: string;
+    productName: string;
+    color: string;
+    unitPrice: number;
+    discountPercentage: number;
+    productionNote?: string;
+    lines: typeof order.lines;
+  };
+  const groups = Array.from(
+    order.lines
+      .reduce((map, line) => {
+        const key = `${line.productId}__${line.color}`;
+        const existing = map.get(key);
+        if (existing) {
+          existing.lines.push(line);
+          // Melding kan op één maat staan: toon de eerste die er is.
+          if (!existing.productionNote && line.productionNote) {
+            existing.productionNote = line.productionNote;
+          }
+        } else {
+          map.set(key, {
+            productId: line.productId,
+            productCode: line.productCode,
+            productName: line.productName,
+            color: line.color,
+            unitPrice: line.unitPrice,
+            discountPercentage: line.discountPercentage,
+            productionNote: line.productionNote,
+            lines: [line],
+          });
+        }
+        return map;
+      }, new Map<string, LineGroup>())
+      .values(),
+  );
+
+  const toConfirm = order.status === "Concept" && Boolean(order.submittedAt);
+  const statusTone: StatusTone = toConfirm
+    ? "warning"
+    : order.status === "Verzonden" || order.status === "Gereed"
+      ? "success"
+      : order.status === "Gereserveerd"
+        ? "info"
+        : order.status === "Geannuleerd"
+          ? "danger"
+          : "neutral";
+
   return (
     <div>
-      <div className={styles.breadcrumb}>
-        <Link href="/verkoop">
-          Verkooporders
-        </Link>
-        <span>›</span>
-        <span>{order.orderNumber}</span>
-      </div>
-
-      {notification && (
-        <div className={styles.success}>
-          {notification}
-        </div>
-      )}
-
-      {affectedLines.length > 0 && (
-        <div className={styles.error}>
-          {affectedLines.length === 1
-            ? "1 orderregel wordt niet meer geproduceerd en moet worden aangepast."
-            : `${affectedLines.length} orderregels worden niet meer geproduceerd en moeten worden aangepast.`}
-        </div>
-      )}
-
-      <PageHeader
-        eyebrow="Verkooporder"
-        title={order.orderNumber}
-        description={`${order.customerName} · ${
-          order.city || "Geen plaats"
-        }`}
-        action={
+      <DetailHeader
+        breadcrumb={[
+          { label: "Overzicht", href: "/" },
+          { label: "Verkooporders", href: "/verkoop" },
+          { label: "Verkooporder" },
+        ]}
+        title="Verkooporder"
+        backHref="/verkoop"
+        actions={
           isAgent ? (
-            <div className="button-group">
+            <>
               {order.submittedAt && (
                 <a
-                  className="button button-secondary"
+                  className={exactButton.outline}
                   href={`mailto:${access?.organizationEmail ?? ""}?subject=${encodeURIComponent(`Wijziging order ${order.orderNumber}`)}&body=${encodeURIComponent(`Beste ${access?.organizationName || "Ophea"},\n\nGraag de volgende wijziging in order ${order.orderNumber} (${order.customerName}):\n\n\nMet vriendelijke groet,\n${access?.fullName || access?.email || ""}${access?.agencyName ? `\n${access.agencyName}` : ""}`)}`}
                 >
                   Wijziging doorgeven
@@ -318,14 +376,8 @@ export default function SalesOrderDetailPage() {
               )}
               {order.status === "Concept" && !order.submittedAt && (
                 <>
-                  <Link
-                    href={`/verkoop/${order.id}/bewerken`}
-                    className="button button-secondary"
-                  >
-                    Order bewerken
-                  </Link>
                   <button
-                    className="button button-primary"
+                    className={exactButton.primary}
                     type="button"
                     onClick={() =>
                       void execute(
@@ -336,80 +388,24 @@ export default function SalesOrderDetailPage() {
                   >
                     Order opnieuw plaatsen
                   </button>
+                  <Link
+                    href={`/verkoop/${order.id}/bewerken`}
+                    className={exactButton.outline}
+                  >
+                    Bewerken
+                  </Link>
                 </>
               )}
-            </div>
+            </>
           ) : (
-          <div className="button-group">
-            {(["Concept", "Bevestigd", "Gereserveerd"].includes(
-              order.status,
-            ) ||
-              affectedLines.length > 0) && (
-              <Link
-                href={`/verkoop/${order.id}/bewerken`}
-                className="button button-secondary"
-              >
-                Order bewerken
-              </Link>
-            )}
-
-            <DocumentActionButtons
-              referenceId={order.id}
-              documentType="SALES_ORDER_CONFIRMATION"
-              printLabel="Orderbevestiging PDF"
-              emailLabel="Orderbevestiging mailen"
-              onSent={() => {
-                if (
-                  order.status === "Concept"
-                ) {
-                  void execute(
-                    () =>
-                      confirmSalesOrder(
-                        order.id,
-                      ),
-                    "De orderbevestiging is verstuurd en de order is bevestigd.",
-                  );
-                } else if (
-                  order.changedAfterConfirmationAt
-                ) {
-                  void execute(
-                    () =>
-                      clearSalesOrderChangeNotice(
-                        order.id,
-                      ),
-                    "De aangepaste orderbevestiging is verstuurd.",
-                  );
-                } else {
-                  setNotification(
-                    "De orderbevestiging is verstuurd.",
-                  );
-                }
-              }}
-            />
-
-
-            <DocumentActionButtons
-              referenceId={order.id}
-              documentType="PACKING_SLIP"
-              printLabel="Pakbon PDF"
-              emailLabel="Pakbon mailen"
-              onSent={() =>
-                setNotification(
-                  "De pakbon is verstuurd.",
-                )
-              }
-            />
-
+          <>
             {order.status === "Concept" && (
               <button
-                className="button button-primary"
+                className={exactButton.primary}
                 type="button"
                 onClick={() =>
                   void execute(
-                    () =>
-                      confirmSalesOrder(
-                        order.id,
-                      ),
+                    () => confirmSalesOrder(order.id),
                     "De verkooporder is bevestigd. Voorraad is nog niet verplicht.",
                   )
                 }
@@ -420,7 +416,7 @@ export default function SalesOrderDetailPage() {
 
             {order.status === "Bevestigd" && (
               <button
-                className="button button-primary"
+                className={exactButton.primary}
                 type="button"
                 onClick={handleAllocate}
               >
@@ -428,17 +424,13 @@ export default function SalesOrderDetailPage() {
               </button>
             )}
 
-            {order.status ===
-              "Gereserveerd" && (
+            {order.status === "Gereserveerd" && (
               <button
-                className="button button-secondary"
+                className={exactButton.primary}
                 type="button"
                 onClick={() =>
                   void execute(
-                    () =>
-                      markSalesOrderReady(
-                        order.id,
-                      ),
+                    () => markSalesOrderReady(order.id),
                     "De verkooporder is gereedgemeld.",
                   )
                 }
@@ -447,594 +439,396 @@ export default function SalesOrderDetailPage() {
               </button>
             )}
 
-            {!["Concept", "Verzonden", "Geannuleerd"].includes(
-              order.status,
-            ) &&
-              order.lines.some(
-                (line) => line.reservedQuantity > 0,
-              ) && (
+            {canEdit && (
+              <Link
+                href={`/verkoop/${order.id}/bewerken`}
+                className={exactButton.outline}
+              >
+                Bewerken
+              </Link>
+            )}
+
+            <DocumentActionButtons
+              referenceId={order.id}
+              documentType="SALES_ORDER_CONFIRMATION"
+              printLabel="Orderbevestiging afdrukken"
+              emailLabel="Orderbevestiging e-mailen"
+              printButtonClassName={exactButton.outline}
+              emailButtonClassName={exactButton.outline}
+              onSent={() => {
+                if (order.status === "Concept") {
+                  void execute(
+                    () => confirmSalesOrder(order.id),
+                    "De orderbevestiging is verstuurd en de order is bevestigd.",
+                  );
+                } else if (order.changedAfterConfirmationAt) {
+                  void execute(
+                    () => clearSalesOrderChangeNotice(order.id),
+                    "De aangepaste orderbevestiging is verstuurd.",
+                  );
+                } else {
+                  setNotification("De orderbevestiging is verstuurd.");
+                }
+              }}
+            />
+
+            <DocumentActionButtons
+              referenceId={order.id}
+              documentType="PACKING_SLIP"
+              printLabel="Pakbon afdrukken"
+              emailLabel="Pakbon e-mailen"
+              printButtonClassName={exactButton.outline}
+              emailButtonClassName={exactButton.outline}
+              onSent={() => setNotification("De pakbon is verstuurd.")}
+            />
+
+            {canDeliver && (
               <Link
                 href={`/verkoop/${order.id}/leveren`}
-                className="button button-primary"
+                className={exactButton.outline}
               >
                 Leveren
               </Link>
             )}
-          </div>
+
+            {canRemove && (
+              <button
+                type="button"
+                className={exactButton.danger}
+                onClick={
+                  order.status === "Concept" ? handleDelete : handleCancel
+                }
+              >
+                {order.status === "Concept" ? "Verwijderen" : "Annuleren"}
+              </button>
+            )}
+          </>
           )
         }
       />
 
-      {error && (
-        <div className={styles.error}>
-          {error}
-        </div>
+      {notification && (
+        <DetailNotice tone="success">{notification}</DetailNotice>
       )}
 
-      {order.status === "Concept" && order.submittedAt && (
-        <div className={styles.changeNotice}>
-          <strong>{isAgent ? "Nog niet bevestigd" : "Te bevestigen"}</strong>
-          <span>
-            Geplaatst op{" "}
-            {new Intl.DateTimeFormat("nl-NL", {
-              dateStyle: "short",
-              timeStyle: "short",
-            }).format(new Date(order.submittedAt))}{" "}
-            door {describeCreator(order, members)}.
-            {isAgent
-              ? " Deze order is geplaatst vóór de nieuwe werkwijze; Ophea bevestigt hem nog. Moet er iets veranderen? Gebruik ‘Wijziging doorgeven’."
-              : " Controleer de order, pas hem zo nodig aan en bevestig hem."}
-          </span>
-        </div>
+      {error && <DetailNotice tone="danger">{error}</DetailNotice>}
+
+      {affectedLines.length > 0 && (
+        <DetailNotice tone="warning">
+          {affectedLines.length === 1
+            ? "1 orderregel wordt niet meer geproduceerd en moet worden aangepast."
+            : `${affectedLines.length} orderregels worden niet meer geproduceerd en moeten worden aangepast.`}
+        </DetailNotice>
       )}
 
-      {order.changedAfterConfirmationAt &&
-        order.status !== "Concept" && (
-          <div className={styles.changeNotice}>
-            <strong>Gewijzigd na bevestiging</strong>
-            <span>
-              Deze order is aangepast op{" "}
-              {new Intl.DateTimeFormat("nl-NL", {
-                dateStyle: "short",
-                timeStyle: "short",
-              }).format(
-                new Date(order.changedAfterConfirmationAt),
-              )}
-              . Verstuur de orderbevestiging opnieuw naar de klant.
-            </span>
-          </div>
-        )}
+      {toConfirm && order.submittedAt && (
+        <DetailNotice tone="warning">
+          <strong>{isAgent ? "Nog niet bevestigd." : "Te bevestigen."}</strong>{" "}
+          Geplaatst op{" "}
+          {new Intl.DateTimeFormat("nl-NL", {
+            dateStyle: "short",
+            timeStyle: "short",
+          }).format(new Date(order.submittedAt))}{" "}
+          door {describeCreator(order, members)}.
+          {isAgent
+            ? " Deze order is geplaatst vóór de nieuwe werkwijze; Ophea bevestigt hem nog. Moet er iets veranderen? Gebruik ‘Wijziging doorgeven’."
+            : " Controleer de order, pas hem zo nodig aan en bevestig hem."}
+        </DetailNotice>
+      )}
 
-      {order.status === "Bevestigd" && !isAgent &&
-        availability.backorderQuantity >
-          0 && (
-          <section className="content-card">
-            <div className="content-card-header">
-              <div>
-                <h2 className="content-card-title">
-                  Voororder / backorder
-                </h2>
+      {order.changedAfterConfirmationAt && order.status !== "Concept" && (
+        <DetailNotice tone="warning">
+          <strong>Gewijzigd na bevestiging.</strong> Deze order is aangepast op{" "}
+          {new Intl.DateTimeFormat("nl-NL", {
+            dateStyle: "short",
+            timeStyle: "short",
+          }).format(new Date(order.changedAfterConfirmationAt))}
+          . Verstuur de orderbevestiging opnieuw naar de klant.
+        </DetailNotice>
+      )}
 
-                <p className="content-card-description">
-                  Deze order is bevestigd, maar
-                  nog niet volledig op voorraad.
-                  De orderbevestiging mag wel
-                  direct naar de klant.
-                </p>
-              </div>
+      {order.status === "Bevestigd" && !isAgent && availability.backorderQuantity > 0 && (
+        <DetailNotice
+          action={
+            <button
+              type="button"
+              className={exactButton.outline}
+              onClick={handleAllocate}
+            >
+              Beschikbare voorraad alloceren
+            </button>
+          }
+        >
+          <strong>Voororder / backorder.</strong> Deze order is bevestigd, maar
+          nog niet volledig op voorraad. De orderbevestiging mag wel direct naar
+          de klant.
+        </DetailNotice>
+      )}
 
-              <button
-                type="button"
-                className="button button-primary"
-                onClick={handleAllocate}
-              >
-                Beschikbare voorraad alloceren
-              </button>
-            </div>
-          </section>
-        )}
+      <DetailSections>
+        <DetailSection>
+          <DetailColumn>
+            <DetailField label="Besteld door">
+              <DetailLines
+                lines={[
+                  <strong key="name">
+                    {order.customerNumber} · {order.customerName}
+                  </strong>,
+                  order.contactPerson,
+                  order.orderEmail || order.email,
+                  order.orderCc && `cc: ${order.orderCc}`,
+                  order.city,
+                ]}
+              />
+            </DetailField>
+          </DetailColumn>
+          <DetailColumn>
+            <DetailField label="Leveren aan">
+              <DetailLines
+                lines={[
+                  <strong key="name">{order.customerName}</strong>,
+                  order.city,
+                  order.deliveryEmail,
+                  order.deliveryCc && `cc: ${order.deliveryCc}`,
+                ]}
+              />
+            </DetailField>
+          </DetailColumn>
+          <DetailColumn>
+            <DetailField label="Factuur voor">
+              <DetailLines
+                lines={[
+                  <strong key="name">{order.customerName}</strong>,
+                  order.invoiceEmail,
+                  order.invoiceCc && `cc: ${order.invoiceCc}`,
+                ]}
+              />
+            </DetailField>
+          </DetailColumn>
+        </DetailSection>
 
-      <section className={styles.metricGrid}>
-        <article className="metric-card">
-          <div className="metric-label">
-            Besteld
-          </div>
-          <div className="metric-value">
-            {totals.quantity}
-          </div>
-          <div className="metric-detail">
-            stuks
-          </div>
-        </article>
+        <DetailSection>
+          <DetailColumn>
+            <DetailField label="Orderdatum" boxed>
+              {formatListDate(order.orderDate) || "—"}
+            </DetailField>
+            <DetailField label="Orderstatus">
+              <StatusDot
+                label={toConfirm ? "Te bevestigen" : order.status}
+                tone={statusTone}
+              />
+            </DetailField>
+            <DetailField label="Betalingsconditie">
+              {order.paymentDays} dagen netto
+              {order.paymentDiscountPercentage > 0
+                ? `, ${order.paymentDiscountPercentage.toLocaleString("nl-NL")}% korting binnen ${order.paymentDiscountDays} dagen`
+                : ""}
+            </DetailField>
+            <DetailField label="Klantkorting">
+              {(order.discountPercentage ?? 0).toLocaleString("nl-NL")}%
+            </DetailField>
+          </DetailColumn>
 
-        <article className="metric-card">
-          <div className="metric-label">
-            Gereserveerd
-          </div>
-          <div className="metric-value">
-            {availability.reservedQuantity}
-          </div>
-          <div className="metric-detail">
-            {availability.allocationPercentage}%
-            van openstaand
-          </div>
-        </article>
-
-        <article className="metric-card">
-          <div className="metric-label">
-            Voororder / tekort
-          </div>
-          <div className="metric-value">
-            {availability.backorderQuantity}
-          </div>
-          <div className="metric-detail">
-            nog te alloceren
-          </div>
-        </article>
-
-        <article className="metric-card">
-          <div className="metric-label">
-            Orderwaarde
-          </div>
-          <div className="metric-value">
-            {formatCurrency(totals.total)}
-          </div>
-          <div className="metric-detail">
-            inclusief btw
-          </div>
-        </article>
-      </section>
-
-      <section className={styles.overviewGrid}>
-        <article className="content-card">
-          <div className="content-card-header">
-            <div>
-              <h2 className="content-card-title">
-                Klant en order
-              </h2>
-            </div>
-
-            <StatusBadge
-              label={
-                order.status === "Concept" && order.submittedAt
-                  ? "Te bevestigen"
-                  : order.status
-              }
-              tone={
-                order.status === "Concept" && order.submittedAt
-                  ? "warning"
-                  : order.status ===
-                  "Verzonden" ||
-                order.status === "Gereed"
-                  ? "success"
-                  : order.status ===
-                      "Gereserveerd" ||
-                    order.status ===
-                      "Bevestigd"
-                    ? "info"
-                    : order.status ===
-                        "Geannuleerd"
-                      ? "danger"
+          <DetailColumn>
+            <DetailField label="Afleverdatum" boxed>
+              {formatListDate(order.requestedDeliveryDate) || "—"}
+            </DetailField>
+            <DetailField label="Leverstatus">
+              <StatusDot
+                label={deliveryStatus}
+                tone={
+                  deliveryStatus === "Volledig"
+                    ? "success"
+                    : deliveryStatus === "Gedeeltelijk"
+                      ? "warning"
                       : "neutral"
-              }
-            />
-          </div>
-
-          <dl className={styles.detailList}>
-            <div>
-              <dt>Aangemaakt door</dt>
-              <dd>{describeCreator(order, members)}</dd>
-            </div>
-
-            <div>
-              <dt>Klantnummer</dt>
-              <dd>{order.customerNumber}</dd>
-            </div>
-
-            <div>
-              <dt>Klant</dt>
-              <dd>{order.customerName}</dd>
-            </div>
-
-            <div>
-              <dt>Contactpersoon</dt>
-              <dd>
-                {order.contactPerson || "—"}
-              </dd>
-            </div>
-
-            <div>
-              <dt>E-mailadres</dt>
-              <dd>{order.email || "—"}</dd>
-            </div>
-
-            <div>
-              <dt>Orderdatum</dt>
-              <dd>
-                {formatDate(order.orderDate)}
-              </dd>
-            </div>
-
-            <div>
-              <dt>Gewenste levering</dt>
-              <dd>
-                {formatDate(
-                  order.requestedDeliveryDate,
-                )}
-              </dd>
-            </div>
-
-            <div>
-              <dt>Betaaltermijn</dt>
-              <dd>
-                {order.paymentDays} dagen
-              </dd>
-            </div>
-
-            <div>
-              <dt>Klantkorting</dt>
-              <dd>
-                {(order.discountPercentage ?? 0).toLocaleString(
-                  "nl-NL",
-                )}
-                %
-              </dd>
-            </div>
-          </dl>
-        </article>
-
-        <article className="content-card">
-          <div className="content-card-header">
-            <div>
-              <h2 className="content-card-title">
-                Voorraadallocatie
-              </h2>
-            </div>
-          </div>
-
-          <dl className={styles.detailList}>
-            <div>
-              <dt>Openstaand</dt>
-              <dd>
-                {availability.openQuantity}
-              </dd>
-            </div>
-
-            <div>
-              <dt>Gereserveerd</dt>
-              <dd>
-                {
-                  availability.reservedQuantity
                 }
-              </dd>
-            </div>
+              />
+            </DetailField>
+            <DetailField label="Gereserveerd">
+              {availability.reservedQuantity} van {availability.openQuantity}{" "}
+              openstaand ({availability.allocationPercentage}%)
+            </DetailField>
+            <DetailField label="Voororder / tekort">
+              {availability.backorderQuantity}
+            </DetailField>
+          </DetailColumn>
 
-            <div>
-              <dt>Voororder / tekort</dt>
-              <dd>
-                {
-                  availability.backorderQuantity
-                }
-              </dd>
-            </div>
+          <DetailColumn>
+            <DetailField label="Ordernummer" boxed>
+              {order.orderNumber}
+            </DetailField>
+            <DetailField label="Aangemaakt door">
+              {describeCreator(order, members)}
+            </DetailField>
+            <DetailField label="Besteld">{totals.quantity} stuks</DetailField>
+            <DetailField label="Geleverd">
+              {totals.deliveredQuantity} stuks
+            </DetailField>
+            <DetailField label="Orderwaarde">
+              € {formatAmount(totals.total)} incl. btw
+            </DetailField>
+          </DetailColumn>
+        </DetailSection>
+      </DetailSections>
 
-            <div>
-              <dt>Allocatiegraad</dt>
-              <dd>
-                {
-                  availability.allocationPercentage
-                }
-                %
-              </dd>
-            </div>
+      <LinesCard>
+        <div className={exactTable.wrap}>
+          <table className={exactTable.table}>
+            <thead>
+              <tr>
+                <th className={exactTable.right}>#</th>
+                <th>Artikel</th>
+                <th>Omschrijving</th>
+                <th>Kleur</th>
+                {sizes.map((size) => (
+                  <th key={size} className={exactTable.right}>
+                    {size}
+                  </th>
+                ))}
+                <th className={exactTable.right}>Aantal</th>
+                <th className={exactTable.right}>Prijs per eenheid</th>
+                <th className={exactTable.right}>Korting (%)</th>
+                <th className={exactTable.right}>Nettoprijs</th>
+                <th className={exactTable.right}>Bedrag excl. btw</th>
+              </tr>
+            </thead>
 
-            <div>
-              <dt>Totaal</dt>
-              <dd>
-                {formatCurrency(totals.total)}
-              </dd>
-            </div>
-          </dl>
-        </article>
-      </section>
-
-      <section className="content-card">
-        <div className="content-card-header">
-          <div>
-            <h2 className="content-card-title">
-              Orderregels
-            </h2>
-
-            <p className="content-card-description">
-              Bestelde, gereserveerde en nog
-              te alloceren aantallen per variant.
-            </p>
-          </div>
-        </div>
-
-        {(() => {
-          const preferredSizeOrder = [
-            "XXXS",
-            "XXS",
-            "XS",
-            "S",
-            "M",
-            "L",
-            "XL",
-            "XXL",
-            "XXXL",
-          ];
-
-          const sizes = Array.from(
-            new Set(order.lines.map((line) => line.size)),
-          ).sort((a, b) => {
-            const aIndex = preferredSizeOrder.indexOf(
-              a.toUpperCase(),
-            );
-            const bIndex = preferredSizeOrder.indexOf(
-              b.toUpperCase(),
-            );
-
-            if (aIndex !== -1 && bIndex !== -1) {
-              return aIndex - bIndex;
-            }
-
-            if (aIndex !== -1) return -1;
-            if (bIndex !== -1) return 1;
-
-            return a.localeCompare(b, "nl", {
-              numeric: true,
-            });
-          });
-
-          const groups = Array.from(
-            order.lines.reduce(
-              (map, line) => {
-                const key = `${line.productId}__${line.color}`;
-                const existing = map.get(key);
-
-                if (existing) {
-                  existing.lines.push(line);
-                  // Melding kan op één maat staan: toon de eerste die er is.
-                  if (!existing.productionNote && line.productionNote) {
-                    existing.productionNote = line.productionNote;
-                  }
-                } else {
-                  map.set(key, {
-                    productId: line.productId,
-                    productName: line.productName,
-                    color: line.color,
-                    unitPrice: line.unitPrice,
-                    discountPercentage:
-                      line.discountPercentage,
-                    productionNote: line.productionNote,
-                    lines: [line],
-                  });
-                }
-
-                return map;
-              },
-              new Map<
-                string,
-                {
-                  productId: string;
-                  productName: string;
-                  color: string;
-                  unitPrice: number;
-                  discountPercentage: number;
-                  productionNote?: string;
-                  lines: typeof order.lines;
-                }
-              >(),
-            ).values(),
-          );
-
-          return (
-            <div className="table-wrapper">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Artikel</th>
-                    <th>Kleur</th>
-
-                    {sizes.map((size) => (
-                      <th
-                        key={size}
-                        className="table-number"
-                      >
-                        {size}
-                      </th>
-                    ))}
-
-                    <th className="table-number">
-                      Aantal
-                    </th>
-                    <th className="table-number">
-                      Prijs
-                    </th>
-                    <th className="table-number">
-                      Regelbedrag
-                    </th>
-                  </tr>
-                </thead>
-
-                <tbody>
-                  {groups.map((group) => {
-                    const quantityBySize = new Map<
-                      string,
-                      number
-                    >();
-
-                    group.lines.forEach((line) => {
-                      quantityBySize.set(
-                        line.size,
-                        (quantityBySize.get(line.size) ??
-                          0) + line.quantity,
-                      );
-                    });
-
-                    const totalQuantity = Array.from(
-                      quantityBySize.values(),
-                    ).reduce(
-                      (sum, value) => sum + value,
+            <tbody>
+              {groups.map((group, index) => {
+                const quantityBySize = new Map<string, number>();
+                group.lines.forEach((line) => {
+                  quantityBySize.set(
+                    line.size,
+                    (quantityBySize.get(line.size) ?? 0) + line.quantity,
+                  );
+                });
+                const totalQuantity = Array.from(quantityBySize.values()).reduce(
+                  (sum, value) => sum + value,
+                  0,
+                );
+                const netPrice =
+                  group.unitPrice * (1 - group.discountPercentage / 100);
+                const lineTotal = totalQuantity * netPrice;
+                const reducedQuantity = group.lines.reduce(
+                  (sum, line) =>
+                    sum +
+                    Math.max(
                       0,
-                    );
+                      (line.originalQuantity ?? line.quantity) - line.quantity,
+                    ),
+                  0,
+                );
+                const isDeclined = reducedQuantity > 0;
+                const groupKey = `${group.productId}__${group.color}`;
 
-                    const lineTotal =
-                      totalQuantity *
-                      group.unitPrice *
-                      (1 -
-                        group.discountPercentage / 100);
-
-                    const reducedQuantity =
-                      group.lines.reduce(
-                        (sum, line) =>
-                          sum +
-                          Math.max(
-                            0,
-                            (line.originalQuantity ??
-                              line.quantity) -
-                              line.quantity,
-                          ),
-                        0,
-                      );
-
-                    const isDeclined =
-                      reducedQuantity > 0;
-
-                    const groupKey = `${group.productId}__${group.color}`;
-
-                    return (
-                      <tr
-                        key={groupKey}
-                        className={
-                          isDeclined
-                            ? styles.declinedRow
-                            : undefined
-                        }
-                      >
-                        <td className="table-primary">
-                          {group.productName}
-
-                          {group.productionNote && (
-                            <div
-                              className={
-                                styles.productionWarning
-                              }
-                            >
-                              {group.productionNote}
-                            </div>
-                          )}
-
-                          {isDeclined ? (
-                            <div
-                              className={
-                                styles.declinedNote
-                              }
-                            >
-                              -{reducedQuantity} stuks
-                              niet geproduceerd
-                            </div>
-                          ) : (
-                            group.productionNote && (
-                              <button
-                                type="button"
-                                className={
-                                  styles.declineButton
-                                }
-                                disabled={
-                                  decliningKey ===
-                                  groupKey
-                                }
-                                onClick={() =>
-                                  handleDeclineProduction(
-                                    group.productId,
-                                    group.color,
-                                  )
-                                }
-                              >
-                                {decliningKey ===
-                                groupKey
-                                  ? "Bezig..."
-                                  : "Zet op 0"}
-                              </button>
-                            )
-                          )}
-                        </td>
-
-                        <td>{group.color}</td>
-
-                        {sizes.map((size) => (
-                          <td
-                            key={size}
-                            className="table-number"
+                return (
+                  <tr
+                    key={groupKey}
+                    className={isDeclined ? styles.declinedRow : undefined}
+                  >
+                    <td className={exactTable.right}>{index + 1}</td>
+                    <td>{group.productCode}</td>
+                    <td>
+                      {group.productName}
+                      {group.productionNote && (
+                        <div className={styles.productionWarning}>
+                          {group.productionNote}
+                        </div>
+                      )}
+                      {isDeclined ? (
+                        <div className={styles.declinedNote}>
+                          -{reducedQuantity} stuks niet geproduceerd
+                        </div>
+                      ) : (
+                        group.productionNote && (
+                          <button
+                            type="button"
+                            className={styles.declineButton}
+                            disabled={decliningKey === groupKey}
+                            onClick={() =>
+                              handleDeclineProduction(
+                                group.productId,
+                                group.color,
+                              )
+                            }
                           >
-                            {quantityBySize.get(size) ?? 0}
-                          </td>
-                        ))}
+                            {decliningKey === groupKey
+                              ? "Bezig..."
+                              : "Zet op 0"}
+                          </button>
+                        )
+                      )}
+                    </td>
+                    <td>{group.color}</td>
+                    {sizes.map((size) => (
+                      <td key={size} className={exactTable.right}>
+                        {quantityBySize.get(size) ?? 0}
+                      </td>
+                    ))}
+                    <td className={exactTable.right}>
+                      <strong>{totalQuantity}</strong>
+                    </td>
+                    <td className={exactTable.right}>
+                      {formatAmount(group.unitPrice)}
+                    </td>
+                    <td className={exactTable.right}>
+                      {formatAmount(group.discountPercentage)}
+                    </td>
+                    <td className={exactTable.right}>{formatAmount(netPrice)}</td>
+                    <td className={exactTable.right}>
+                      {formatAmount(lineTotal)}
+                    </td>
+                  </tr>
+                );
+              })}
 
-                        <td className="table-number">
-                          <strong>{totalQuantity}</strong>
-                        </td>
+              <tr className={exactTable.total}>
+                <td />
+                <td>Totaal</td>
+                <td />
+                <td />
+                {sizes.map((size) => (
+                  <td key={size} className={exactTable.right}>
+                    {order.lines
+                      .filter((line) => line.size === size)
+                      .reduce((sum, line) => sum + line.quantity, 0)}
+                  </td>
+                ))}
+                <td className={exactTable.right}>{totals.quantity}</td>
+                <td />
+                <td />
+                <td />
+                <td className={exactTable.right}>
+                  {formatAmount(totals.subtotal)}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </LinesCard>
 
-                        <td className="table-number">
-                          {formatCurrency(group.unitPrice)}
-                        </td>
-
-                        <td className="table-number table-primary">
-                          {formatCurrency(lineTotal)}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          );
-        })()}
-      </section>
+      <TotalsPanel
+        rows={[
+          {
+            label: "Subtotaal",
+            value: formatAmount(totals.subtotalBeforeDiscount),
+          },
+          {
+            label: "Korting",
+            value: formatAmount(-totals.discountAmount),
+          },
+          {
+            label: "Bedrag excl. btw",
+            value: formatAmount(totals.subtotal),
+          },
+          { label: "Btw (21%)", value: formatAmount(totals.vat) },
+          { label: "Totaal", value: formatAmount(totals.total), grand: true },
+        ]}
+      />
 
       {order.notes && (
-        <section
-          className={`content-card ${styles.notesCard}`}
-        >
-          <h2>Interne notitie</h2>
-          <p>{order.notes}</p>
-        </section>
-      )}
-
-      {!isAgent && (order.status === "Concept" ||
-        order.status === "Bevestigd" ||
-        order.status === "Gereserveerd" ||
-        order.status === "Gereed") && (
-        <section className={styles.dangerZone}>
-          <div>
-            <h2>
-              {order.status === "Concept"
-                ? "Conceptorder verwijderen"
-                : "Order annuleren"}
-            </h2>
-
-            <p>
-              {order.status === "Concept"
-                ? "Deze order heeft nog geen invloed op de voorraad."
-                : "Eventueel gereserveerde voorraad wordt automatisch vrijgegeven."}
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={
-              order.status === "Concept"
-                ? handleDelete
-                : handleCancel
-            }
-          >
-            {order.status === "Concept"
-              ? "Order verwijderen"
-              : "Order annuleren"}
-          </button>
-        </section>
+        <NotesBox title="Interne notitie">{order.notes}</NotesBox>
       )}
     </div>
   );

@@ -15,6 +15,8 @@ import {
   fetchPurchaseOrders,
   type PurchaseOrder,
 } from "@/lib/purchasing";
+import { fetchProducts } from "@/lib/articles";
+import { loadSalesOrders } from "@/lib/sales";
 import styles from "./supply-intelligence.module.css";
 
 type Dimension =
@@ -67,14 +69,17 @@ export default function SupplyIntelligencePage() {
   useEffect(() => {
     let active = true;
 
-    // Echte inkooporders uit de database (niet de oude lokale opslag).
-    fetchPurchaseOrders()
-      .catch(() => [] as PurchaseOrder[])
-      .then((orders) => {
-        if (!active) return;
-        setPurchaseOrders(orders);
-        setLoaded(true);
-      });
+    // Verkooporders en artikelen eerst laden, zodat de analyse ook klopt als
+    // je dit scherm direct opent.
+    void Promise.all([
+      fetchPurchaseOrders().catch(() => [] as PurchaseOrder[]),
+      loadSalesOrders().catch(() => []),
+      fetchProducts().catch(() => []),
+    ]).then(([orders]) => {
+      if (!active) return;
+      setPurchaseOrders(orders);
+      setLoaded(true);
+    });
 
     return () => {
       active = false;

@@ -7,12 +7,14 @@ import {
 } from "react";
 import { PageHeader } from "@/components/ui/page-header";
 import {
+  fetchProducts,
   getStoredProducts,
 } from "@/lib/articles";
 import {
-  getInvoices,
+  getInvoices as fetchInvoices,
   getInvoiceOutstandingAmount,
-} from "@/lib/invoices";
+  type Invoice,
+} from "@/lib/invoice-api";
 import {
   fetchPurchaseOrders,
   type PurchaseOrder,
@@ -20,6 +22,7 @@ import {
 import {
   getSalesOrders,
   getSalesOrderTotals,
+  loadSalesOrders,
 } from "@/lib/sales";
 import styles from "./reports.module.css";
 
@@ -35,18 +38,24 @@ export default function ReportsPage() {
   const [purchaseOrders, setPurchaseOrders] = useState<
     PurchaseOrder[]
   >([]);
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
 
   useEffect(() => {
     let active = true;
 
-    // Echte inkooporders uit de database (niet de oude lokale opslag).
-    fetchPurchaseOrders()
-      .catch(() => [] as PurchaseOrder[])
-      .then((orders) => {
-        if (!active) return;
-        setPurchaseOrders(orders);
-        setLoaded(true);
-      });
+    // Alles uit de database ophalen, zodat de rapportage ook klopt als je
+    // dit scherm direct opent (zonder eerst Verkoop of Artikelen te bezoeken).
+    void Promise.all([
+      fetchPurchaseOrders().catch(() => [] as PurchaseOrder[]),
+      fetchInvoices().catch(() => [] as Invoice[]),
+      loadSalesOrders().catch(() => []),
+      fetchProducts().catch(() => []),
+    ]).then(([orders, loadedInvoices]) => {
+      if (!active) return;
+      setPurchaseOrders(orders);
+      setInvoices(loadedInvoices);
+      setLoaded(true);
+    });
 
     return () => {
       active = false;
@@ -56,7 +65,6 @@ export default function ReportsPage() {
   const report = useMemo(() => {
     if (!loaded) return null;
 
-    const invoices = getInvoices();
     const salesOrders = getSalesOrders();
     const products = getStoredProducts();
 
@@ -149,7 +157,7 @@ export default function ReportsPage() {
         .sort((a, b) => b[1] - a[1])
         .slice(0, 10),
     };
-  }, [loaded, purchaseOrders]);
+  }, [loaded, purchaseOrders, invoices]);
 
   if (!report) return null;
 

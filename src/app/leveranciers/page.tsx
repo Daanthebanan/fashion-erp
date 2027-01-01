@@ -5,8 +5,28 @@ import {
   useMemo,
   useState,
 } from "react";
-import { PageHeader } from "@/components/ui/page-header";
-import { StatusBadge } from "@/components/ui/status-badge";
+import Link from "next/link";
+import {
+  DataList,
+  DetailHeader,
+  DetailLink,
+  DetailNotice,
+  FilterBar,
+  FilterColumn,
+  FilterField,
+  FilterLookup,
+  FilterSelect,
+  ListCard,
+  ListHeader,
+  ListLinkButton,
+  StatusDot,
+  downloadCsv,
+  exactButton,
+  matchesWords,
+  uniqueOptions,
+  type ListColumn,
+} from "@/components/ui/exact-list";
+import { purchaseTabs } from "@/components/ui/exact-list/tabs";
 import { createClient } from "@/lib/supabase/client";
 import { SupplierAddressesTab } from "./components/SupplierAddressesTab";
 import { SupplierContactsTab } from "./components/SupplierContactsTab";
@@ -424,14 +444,63 @@ export default function SuppliersPage() {
     };
   }, [supabase]);
 
-  const filteredItems = useMemo(() => {
-    const query = search.trim().toLowerCase();
+  const [supplierFilter, setSupplierFilter] = useState("");
+  const [cityFilter, setCityFilter] = useState("");
+  const [countryFilter, setCountryFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("Alles");
+  // Filters gelden pas na "Toepassen".
+  const [applied, setApplied] = useState({
+    search: "",
+    supplier: "",
+    city: "",
+    country: "",
+    status: "Alles",
+  });
 
-    if (!query) {
-      return items;
-    }
+  function applyFilters() {
+    setApplied({
+      search,
+      supplier: supplierFilter,
+      city: cityFilter,
+      country: countryFilter,
+      status: statusFilter,
+    });
+  }
+
+  function resetFilters() {
+    setSearch("");
+    setSupplierFilter("");
+    setCityFilter("");
+    setCountryFilter("");
+    setStatusFilter("Alles");
+    setApplied({ search: "", supplier: "", city: "", country: "", status: "Alles" });
+  }
+
+  const filteredItems = useMemo(() => {
+    const query = applied.search.trim();
 
     return items.filter((supplier) => {
+      if (applied.status !== "Alles" && supplier.status !== applied.status) return false;
+      if (
+        applied.supplier &&
+        !matchesWords(`${supplier.companyName} ${supplier.supplierNumber}`, applied.supplier)
+      ) {
+        return false;
+      }
+      if (
+        applied.city &&
+        !supplier.addresses.some((address) => matchesWords(address.city ?? "", applied.city))
+      ) {
+        return false;
+      }
+      if (
+        applied.country &&
+        !supplier.addresses.some((address) => matchesWords(address.country ?? "", applied.country))
+      ) {
+        return false;
+      }
+      if (!query) return true;
+
       const searchableValues = [
         supplier.supplierNumber,
         supplier.companyName,
@@ -439,35 +508,28 @@ export default function SuppliersPage() {
         supplier.phone,
         supplier.vatNumber,
         supplier.eoriNumber,
-        ...supplier.contacts.flatMap(
-          (contact) => [
-            contact.firstName,
-            contact.lastName,
-            contact.role,
-            contact.department,
-            ...contact.emails,
-            ...contact.phones,
-          ],
-        ),
-        ...supplier.addresses.flatMap(
-          (address) => [
-            address.label,
-            address.street,
-            address.houseNumber,
-            address.postalCode,
-            address.city,
-            address.province,
-            address.country,
-          ],
-        ),
+        ...supplier.contacts.flatMap((contact) => [
+          contact.firstName,
+          contact.lastName,
+          contact.role,
+          contact.department,
+          ...contact.emails,
+          ...contact.phones,
+        ]),
+        ...supplier.addresses.flatMap((address) => [
+          address.label,
+          address.street,
+          address.houseNumber,
+          address.postalCode,
+          address.city,
+          address.province,
+          address.country,
+        ]),
       ];
 
-      return searchableValues
-        .join(" ")
-        .toLowerCase()
-        .includes(query);
+      return matchesWords(searchableValues.join(" "), query);
     });
-  }, [items, search]);
+  }, [items, applied]);
 
   function nextSupplierNumber(): string {
     const highestNumber = items.reduce(
@@ -721,110 +783,175 @@ export default function SuppliersPage() {
     setMessage("Leverancier verwijderd.");
   }
 
-  return (
-    <div className="page-shell">
-      <PageHeader
-        eyebrow="Inkoop"
-        title="Leveranciers"
-        description="Complete leverancierskaarten met contacten, adressen, afspraken en notities."
-        action={
-          <button
-            type="button"
-            className="button button-primary"
-            onClick={startCreate}
-          >
-            + Leverancier
-          </button>
-        }
-      />
+  function primaryOf(supplier: Supplier) {
+    const contact =
+      supplier.contacts.find((item) => item.primary) ?? supplier.contacts[0];
+    const address =
+      supplier.addresses.find((item) => item.primary) ?? supplier.addresses[0];
+    return { contact, address };
+  }
 
-      {message && (
-        <div className={styles.success}>
-          {message}
-        </div>
-      )}
+  const lookupOptions = {
+    supplier: uniqueOptions(
+      items.map((item) => ({ value: item.companyName, detail: item.supplierNumber })),
+    ),
+    city: uniqueOptions(items.map((item) => primaryOf(item).address?.city && { value: primaryOf(item).address!.city })),
+    country: uniqueOptions(
+      items.map((item) => primaryOf(item).address?.country && { value: primaryOf(item).address!.country }),
+    ),
+  };
 
-      {error && (
-        <div className={styles.error}>
-          {error}
-        </div>
-      )}
+  const columns: ListColumn<Supplier>[] = [
+    {
+      key: "number",
+      header: "Code",
+      render: (item) => item.supplierNumber,
+      sortValue: (item) => item.supplierNumber,
+    },
+    {
+      key: "details",
+      header: "Details",
+      align: "center",
+      narrow: true,
+      render: (item) => <DetailLink onClick={() => startEdit(item)} />,
+    },
+    {
+      key: "name",
+      header: "Naam",
+      render: (item) => item.companyName,
+      sortValue: (item) => item.companyName,
+    },
+    {
+      key: "contact",
+      header: "Contactpersoon",
+      render: (item) => {
+        const contact = primaryOf(item).contact;
+        return contact ? [contact.firstName, contact.lastName].filter(Boolean).join(" ") : "—";
+      },
+      sortValue: (item) => primaryOf(item).contact?.firstName ?? "",
+    },
+    {
+      key: "email",
+      header: "E-mail",
+      render: (item) => primaryOf(item).contact?.emails.find(Boolean) || item.email || "—",
+      sortValue: (item) => primaryOf(item).contact?.emails.find(Boolean) || item.email,
+    },
+    { key: "phone", header: "Telefoon", render: (item) => item.phone, sortValue: (item) => item.phone },
+    {
+      key: "city",
+      header: "Plaats",
+      render: (item) => primaryOf(item).address?.city || "—",
+      sortValue: (item) => primaryOf(item).address?.city ?? "",
+    },
+    {
+      key: "country",
+      header: "Land",
+      render: (item) => primaryOf(item).address?.country || "",
+      sortValue: (item) => primaryOf(item).address?.country ?? "",
+    },
+    {
+      key: "vat",
+      header: "Btw-nummer",
+      render: (item) => item.vatNumber || "—",
+      sortValue: (item) => item.vatNumber,
+    },
+    {
+      key: "status",
+      header: "Status",
+      render: (item) => (
+        <StatusDot
+          label={item.status === "Actief" ? "Actief" : "Gearchiveerd"}
+          tone={item.status === "Actief" ? "success" : "neutral"}
+        />
+      ),
+      sortValue: (item) => item.status,
+    },
+  ];
 
-      {showForm && (
-        <section
-          className={`content-card ${styles.card}`}
-        >
-          <div className={styles.header}>
-            <div>
-              <small>
-                {form.supplierNumber ||
-                  "Nieuwe leverancier"}
-              </small>
-
-              <h2>
-                {form.companyName ||
-                  "Nieuwe leverancier"}
-              </h2>
-            </div>
-
-            <button
-              type="button"
-              className="button button-secondary"
-              onClick={closeForm}
-            >
-              Sluiten
-            </button>
-          </div>
-
-          <div className={styles.tabs}>
-            {supplierTabs.map((tab) => (
+  if (showForm) {
+    return (
+      <div className="page-shell">
+        <DetailHeader
+          breadcrumb={[
+            { label: "Overzicht", href: "/" },
+            { label: "Leveranciers", onClick: closeForm },
+            { label: "Leverancier" },
+          ]}
+          title={
+            form.id
+              ? `${form.supplierNumber} · ${form.companyName}`
+              : form.companyName || "Nieuwe leverancier"
+          }
+          onBack={closeForm}
+          actions={
+            <>
               <button
-                key={tab}
                 type="button"
-                className={
-                  activeTab === tab
-                    ? styles.active
-                    : ""
-                }
-                onClick={() =>
-                  setActiveTab(tab)
-                }
+                className={exactButton.primary}
+                onClick={() => {
+                  void saveSupplier();
+                }}
               >
-                {tab}
+                Opslaan
               </button>
-            ))}
-          </div>
+              {form.id && (
+                <button
+                  type="button"
+                  className={exactButton.outline}
+                  onClick={() => void toggleSupplierStatus()}
+                >
+                  {form.status === "Actief" ? "Archiveren" : "Activeren"}
+                </button>
+              )}
+              {form.id && (
+                <Link href="/inkoop/nieuw" className={exactButton.outline}>
+                  Inkooporder
+                </Link>
+              )}
+              {form.id && (
+                <button
+                  type="button"
+                  className={exactButton.danger}
+                  onClick={() => void deleteSupplier()}
+                >
+                  Verwijderen
+                </button>
+              )}
+              <button type="button" className={exactButton.outline} onClick={closeForm}>
+                Annuleren
+              </button>
+            </>
+          }
+        />
 
+        {message && <DetailNotice tone="success">{message}</DetailNotice>}
+        {error && <DetailNotice tone="danger">{error}</DetailNotice>}
+
+        <ListHeader
+          title=""
+          hideTitle
+          tabs={supplierTabs.map((tab) => ({
+            label: tab,
+            href: "#",
+            active: activeTab === tab,
+            onClick: () => setActiveTab(tab),
+          }))}
+        />
+
+        <section className={styles.exactCard}>
           <div className={styles.section}>
             {activeTab === "Algemeen" && (
-              <SupplierGeneralTab
-                supplier={form}
-                setSupplier={setForm}
-              />
+              <SupplierGeneralTab supplier={form} setSupplier={setForm} />
             )}
-
-            {activeTab ===
-              "Contactpersonen" && (
-              <SupplierContactsTab
-                supplier={form}
-                setSupplier={setForm}
-              />
+            {activeTab === "Contactpersonen" && (
+              <SupplierContactsTab supplier={form} setSupplier={setForm} />
             )}
-
             {activeTab === "Adressen" && (
-              <SupplierAddressesTab
-                supplier={form}
-                setSupplier={setForm}
-              />
+              <SupplierAddressesTab supplier={form} setSupplier={setForm} />
             )}
-
             {activeTab === "Financieel" && (
-              <SupplierFinancialTab
-                supplier={form}
-                setSupplier={setForm}
-              />
+              <SupplierFinancialTab supplier={form} setSupplier={setForm} />
             )}
-
             {activeTab === "Notities" && (
               <SupplierNotesTab
                 supplier={form}
@@ -834,130 +961,106 @@ export default function SuppliersPage() {
               />
             )}
           </div>
-
-          <div className={styles.footer}>
-            <div className={styles.footerDanger}>
-              {form.id && (<>
-                <button type="button" className="button button-secondary" onClick={() => void toggleSupplierStatus()}>{form.status === "Actief" ? "Archiveren" : "Activeren"}</button>
-                <button type="button" className="button button-danger" onClick={() => void deleteSupplier()}>Verwijderen</button>
-              </>)}
-            </div>
-            <div className={styles.footerSave}>
-            <button
-              type="button"
-              className="button button-secondary"
-              onClick={closeForm}
-            >
-              Annuleren
-            </button>
-
-            <button
-              type="button"
-              className="button button-primary"
-              onClick={() => {
-                void saveSupplier();
-              }}
-            >
-              Leverancier opslaan
-            </button>
-            </div>
-          </div>
         </section>
-      )}
+      </div>
+    );
+  }
 
-      <section className="content-card">
-        <div className="content-card-toolbar">
-          <div className="table-search">
-            <span>⌕</span>
+  return (
+    <div className="page-shell">
+      <ListHeader
+        title="Leveranciers"
+        tabs={purchaseTabs("leveranciers")}
+        primaryAction={{ label: "Nieuw", onClick: startCreate }}
+        menu={[
+          {
+            label: "Exporteren naar CSV",
+            onClick: () =>
+              downloadCsv(
+                "stitch-leveranciers.csv",
+                ["Code", "Naam", "Contactpersoon", "E-mail", "Telefoon", "Plaats", "Land", "Btw-nummer", "Status"],
+                filteredItems.map((item) => {
+                  const { contact, address } = primaryOf(item);
+                  return [
+                    item.supplierNumber,
+                    item.companyName,
+                    contact ? [contact.firstName, contact.lastName].filter(Boolean).join(" ") : "",
+                    contact?.emails.find(Boolean) || item.email,
+                    item.phone,
+                    address?.city,
+                    address?.country,
+                    item.vatNumber,
+                    item.status,
+                  ];
+                }),
+              ),
+          },
+        ]}
+      />
 
-            <input
-              type="search"
-              value={search}
-              placeholder="Zoek leverancier, contact of adres."
-              onChange={(event) =>
-                setSearch(event.target.value)
-              }
-            />
-          </div>
-        </div>
+      {message && <DetailNotice tone="success">{message}</DetailNotice>}
+      {error && <DetailNotice tone="danger">{error}</DetailNotice>}
 
-        <div className="table-wrapper">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Nummer</th>
-                <th>Leverancier</th>
-                <th>Contact</th>
-                <th>Plaats</th>
-                <th>BTW-nummer</th>
-                <th>Status</th>
-              </tr>
-            </thead>
+      <ListCard>
+        <FilterBar
+          search={search}
+          onSearchChange={setSearch}
+          searchPlaceholder="Leverancier, contact of adres"
+          onApply={applyFilters}
+          onReset={resetFilters}
+        >
+          <FilterColumn>
+            <FilterField label="Leverancier">
+              <FilterLookup
+                value={supplierFilter}
+                onValueChange={setSupplierFilter}
+                options={lookupOptions.supplier}
+              />
+            </FilterField>
+            <FilterField label="Plaats">
+              <FilterLookup
+                value={cityFilter}
+                onValueChange={setCityFilter}
+                options={lookupOptions.city}
+              />
+            </FilterField>
+          </FilterColumn>
+          <FilterColumn>
+            <FilterField label="Land">
+              <FilterLookup
+                value={countryFilter}
+                onValueChange={setCountryFilter}
+                options={lookupOptions.country}
+              />
+            </FilterField>
+            <FilterField label="Actief">
+              <FilterSelect
+                value={statusFilter}
+                onChange={(event) => setStatusFilter(event.target.value)}
+              >
+                <option value="Actief">Actief</option>
+                <option value="Inactief">Gearchiveerd</option>
+                <option value="Alles">Alles</option>
+              </FilterSelect>
+            </FilterField>
+          </FilterColumn>
+        </FilterBar>
 
-            <tbody>
-              {filteredItems.map(
-                (supplier) => {
-                  const primaryContact =
-                    supplier.contacts.find(
-                      (contact) =>
-                        contact.primary,
-                    ) ??
-                    supplier.contacts[0];
-
-                  const primaryAddress =
-                    supplier.addresses.find(
-                      (address) =>
-                        address.primary,
-                    ) ??
-                    supplier.addresses[0];
-
-                  return (
-                    <tr key={supplier.id}>
-                      <td><button type="button" className={styles.tableLink} onClick={() => startEdit(supplier)}>{supplier.supplierNumber}</button></td>
-
-                      <td className="table-primary"><button type="button" className={`${styles.tableLink} ${styles.companyLink}`} onClick={() => startEdit(supplier)}>{supplier.companyName}</button></td>
-
-                      <td>
-                        {primaryContact?.emails.find(
-                          Boolean,
-                        ) ||
-                          supplier.email ||
-                          "—"}
-                      </td>
-
-                      <td>
-                        {primaryAddress?.city ||
-                          "—"}
-                      </td>
-
-                      <td>
-                        {supplier.vatNumber ||
-                          "—"}
-                      </td>
-
-                      <td>
-                        <StatusBadge
-                          label={
-                            supplier.status
-                          }
-                        />
-                      </td>
-
-
-                    </tr>
-                  );
-                },
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {filteredItems.length === 0 && (
-          <div className={styles.emptyState}>
-            Geen leveranciers gevonden.
-          </div>
-        )}
-      </section>
+        <DataList
+          rows={filteredItems}
+          columns={columns}
+          getRowKey={(item) => item.id}
+          onRowClick={startEdit}
+          defaultSort={{ key: "name", direction: "asc" }}
+          emptyMessage="Geen leveranciers gevonden."
+          footerLeft={
+            <>
+              <ListLinkButton href="/inkoop">Inkooporders</ListLinkButton>
+              <ListLinkButton href="/productie">Productie</ListLinkButton>
+            </>
+          }
+        />
+      </ListCard>
     </div>
   );
 }

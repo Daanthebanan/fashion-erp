@@ -6,7 +6,19 @@ import { useAccess } from "@/lib/access-client";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { PageHeader } from "@/components/ui/page-header";
+import {
+  DetailColumn,
+  DetailField,
+  DetailHeader,
+  DetailNotice,
+  DetailSection,
+  DetailSections,
+  LinesCard,
+  TotalsPanel,
+  exactButton,
+  exactForm,
+  exactTable,
+} from "@/components/ui/exact-list";
 import { getStoredProducts, getColorArticleCode } from "@/lib/articles";
 import {
   getColors,
@@ -104,6 +116,7 @@ export function SalesOrderForm({
   const access = useAccess();
   const isAgent = Boolean(access?.isAgent);
   const [notes, setNotes] = useState("");
+  const [orderNumber, setOrderNumber] = useState("");
   const [variants, setVariants] = useState<MatrixVariant[]>([]);
   const [quantities, setQuantities] = useState<
     Record<string, number>
@@ -332,6 +345,7 @@ export function SalesOrderForm({
           );
 
           setNotes(existingOrder.notes ?? "");
+          setOrderNumber(existingOrder.orderNumber ?? "");
 
           setStatus(existingOrder.status);
           setStatusLocked(existingOrder.status !== "Concept");
@@ -618,383 +632,344 @@ export function SalesOrderForm({
     }
   }
 
+  const linesByVariant = new Map(
+    selectedLines.map((line) => [line.variantId, line]),
+  );
+  const title =
+    mode === "edit"
+      ? `Verkooporder${orderNumber ? ` ${orderNumber}` : ""} bewerken`
+      : "Nieuwe verkooporder";
+  const backHref = mode === "edit" && orderId ? `/verkoop/${orderId}` : "/verkoop";
+  const canSave = !loading && !saving && Boolean(customer) && selectedLines.length > 0;
+  const formatMoney = (value: number) =>
+    value.toLocaleString("nl-NL", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+
   return (
     <div>
-      <div className={styles.breadcrumb}>
-        <Link href="/verkoop">Verkooporders</Link>
-        <span>›</span>
-        <span>{mode === "edit" ? "Verkooporder bewerken" : "Nieuwe verkooporder"}</span>
-      </div>
-
-      <PageHeader
-        eyebrow="Verkoop"
-        title={mode === "edit" ? "Verkooporder bewerken" : "Nieuwe verkooporder"}
-        description="Voer aantallen per kleur en maat horizontaal in."
+      <DetailHeader
+        breadcrumb={[
+          { label: "Overzicht", href: "/" },
+          { label: "Verkooporders", href: "/verkoop" },
+          { label: mode === "edit" ? "Bewerken" : "Nieuw" },
+        ]}
+        title={title}
+        backHref={backHref}
+        actions={
+          <>
+            <button
+              className={exactButton.primary}
+              type="button"
+              onClick={() => void handleSave()}
+              disabled={!canSave}
+            >
+              {saving
+                ? isAgent
+                  ? "Order plaatsen..."
+                  : "Opslaan..."
+                : isAgent
+                  ? mode === "edit"
+                    ? "Order opslaan"
+                    : "Order plaatsen"
+                  : "Opslaan"}
+            </button>
+            <Link href={backHref} className={exactButton.outline}>
+              Annuleren
+            </Link>
+          </>
+        }
       />
 
-      <section className={styles.layout}>
-        <div className={styles.mainColumn}>
-          <article className="content-card">
-            <div className="content-card-header">
-              <h2 className="content-card-title">
-                Ordergegevens
-              </h2>
-            </div>
+      {error && <DetailNotice tone="danger">{error}</DetailNotice>}
 
-            <div className={styles.formGrid}>
-              <label>
-                <span>Klant</span>
-                <select
-                  value={customerId}
-                  onChange={(event) =>
-                    setCustomerId(event.target.value)
-                  }
-                  disabled={loading || saving}
-                >
-                  {!customers.length && (
-                    <option value="">
-                      Geen actieve klanten beschikbaar
-                    </option>
-                  )}
+      <DetailSections>
+        <DetailSection>
+          <DetailColumn>
+            <DetailField label="Besteld door">
+              <select
+                className={exactForm.control}
+                value={customerId}
+                onChange={(event) => setCustomerId(event.target.value)}
+                disabled={loading || saving}
+              >
+                {!customers.length && (
+                  <option value="">Geen actieve klanten beschikbaar</option>
+                )}
+                {customers.map((customerOption) => (
+                  <option key={customerOption.id} value={customerOption.id}>
+                    {customerOption.customerNumber
+                      ? `${customerOption.customerNumber} · `
+                      : ""}
+                    {customerOption.companyName}
+                  </option>
+                ))}
+              </select>
+            </DetailField>
+            <DetailField label="Orderstatus">
+              <select
+                className={exactForm.control}
+                value={status}
+                onChange={(event) =>
+                  setStatus(event.target.value as SalesOrderStatus)
+                }
+                disabled={saving || statusLocked || isAgent}
+              >
+                {isAgent ? (
+                  <option value={status}>Definitief: wordt direct bevestigd</option>
+                ) : statusLocked ? (
+                  <option value={status}>{status}</option>
+                ) : (
+                  <>
+                    <option value="Concept">Concept</option>
+                    <option value="Bevestigd">Bevestigd</option>
+                  </>
+                )}
+              </select>
+            </DetailField>
+          </DetailColumn>
 
-                  {customers.map((customerOption) => (
-                    <option
-                      key={customerOption.id}
-                      value={customerOption.id}
-                    >
-                      {customerOption.companyName}
-                    </option>
-                  ))}
-                </select>
-              </label>
+          <DetailColumn>
+            <DetailField label="Afleverdatum">
+              <input
+                className={exactForm.control}
+                type="date"
+                value={requestedDeliveryDate}
+                onChange={(event) =>
+                  setRequestedDeliveryDate(event.target.value)
+                }
+                disabled={saving}
+              />
+            </DetailField>
+            <DetailField label="Betalingsconditie">
+              {customer ? `${customer.paymentDays} dagen netto` : "—"}
+            </DetailField>
+          </DetailColumn>
 
-              <label>
-                <span>Gewenste leverdatum</span>
-                <input
-                  type="date"
-                  value={requestedDeliveryDate}
-                  onChange={(event) =>
-                    setRequestedDeliveryDate(event.target.value)
-                  }
-                  disabled={saving}
-                />
-              </label>
+          <DetailColumn>
+            <DetailField label="Ordernummer">
+              {orderNumber || (
+                <span style={{ color: "var(--text-muted)" }}>
+                  Wordt bij opslaan toegekend
+                </span>
+              )}
+            </DetailField>
+            <DetailField label="Klantkorting">{discountPercentage}%</DetailField>
+          </DetailColumn>
+        </DetailSection>
 
-              <label>
-                <span>Status</span>
-                <select
-                  value={status}
-                  onChange={(event) =>
-                    setStatus(
-                      event.target.value as SalesOrderStatus,
-                    )
-                  }
-                  disabled={saving || statusLocked || isAgent}
-                >
-                  {isAgent ? (
-                    <option value={status}>Definitief: wordt direct bevestigd</option>
-                  ) : statusLocked ? (
-                    <option value={status}>{status}</option>
-                  ) : (
-                    <>
-                      <option value="Concept">Concept</option>
-                      <option value="Bevestigd">Bevestigd</option>
-                    </>
-                  )}
-                </select>
-              </label>
+        <DetailSection>
+          <DetailColumn>
+            <DetailField label="Opmerkingen">
+              <textarea
+                className={exactForm.control}
+                rows={2}
+                value={notes}
+                onChange={(event) => setNotes(event.target.value)}
+                disabled={saving}
+                placeholder="Interne notitie"
+              />
+            </DetailField>
+          </DetailColumn>
+        </DetailSection>
+      </DetailSections>
 
-              <label>
-                <span>Betaaltermijn</span>
-                <input
-                  value={
-                    customer
-                      ? `${customer.paymentDays} dagen netto`
-                      : ""
-                  }
-                  disabled
-                />
-              </label>
-
-              <label className={styles.fullWidth}>
-                <span>Interne notitie</span>
-                <textarea
-                  rows={3}
-                  value={notes}
-                  onChange={(event) =>
-                    setNotes(event.target.value)
-                  }
-                  disabled={saving}
-                />
-              </label>
-            </div>
-          </article>
-
-          <article className="content-card">
-            <div className="content-card-toolbar">
-              <div className="table-search">
-                <span>⌕</span>
-                <input
-                  type="search"
-                  value={search}
-                  onChange={(event) =>
-                    setSearch(event.target.value)
-                  }
-                  placeholder="Zoek op artikelnummer, naam of kleur..."
-                  disabled={loading}
-                />
-              </div>
-            </div>
-
-            {loading ? (
-              <div style={{ padding: 24 }}>
-                Klanten en artikelen laden...
-              </div>
-            ) : (
-              <div className="table-wrapper">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th style={{ width: 70 }}>Foto</th>
-                      <th>Artikelnummer + kleur</th>
-
-                      {allSizes.map((size) => (
-                        <th
-                          key={size}
-                          className="table-number"
-                        >
-                          {size}
-                        </th>
-                      ))}
-
-                      <th className="table-number">Totaal</th>
-                    </tr>
-                  </thead>
-
-                  <tbody>
-                    {rows.length === 0 && (
-                      <tr>
-                        <td
-                          colSpan={3 + allSizes.length}
-                          style={{
-                            padding: 24,
-                            textAlign: "center",
-                            color: "#6b7280",
-                          }}
-                        >
-                          {search.trim()
-                            ? "Geen artikelen gevonden voor deze zoekopdracht."
-                            : "Zoek hierboven een artikel om aan de order toe te voegen."}
-                        </td>
-                      </tr>
-                    )}
-
-                    {rows.map((row) => {
-                      const variantsBySize = new Map(
-                        row.variants.map((variant) => [
-                          variant.size,
-                          variant,
-                        ]),
-                      );
-
-                      const rowTotal = row.variants.reduce(
-                        (total, variant) =>
-                          total +
-                          (quantities[variant.variantId] ?? 0),
-                        0,
-                      );
-
-                      return (
-                        <tr key={row.key}>
-                          <td>
-                            {row.imageUrl ? (
-                              <img
-                                src={row.imageUrl}
-                                alt={row.productName}
-                                className={styles.orderImage}
-                              />
-                            ) : (
-                              <div
-                                className={
-                                  styles.imagePlaceholder
-                                }
-                              >
-                                Geen foto
-                              </div>
-                            )}
-                          </td>
-
-                          <td>
-                            <strong>{row.articleCode}</strong>
-                            <div>
-                              {row.productName} · {row.color}
-                            </div>
-                          </td>
-
-                          {allSizes.map((size) => {
-                            const variant =
-                              variantsBySize.get(size);
-
-                            return (
-                              <td
-                                key={size}
-                                className="table-number"
-                              >
-                                {variant ? (
-                                  <div>
-                                    <input
-                                      aria-label={`${row.articleCode} maat ${size}`}
-                                      className={
-                                        styles.matrixInput
-                                      }
-                                      type="number"
-                                      min="0"
-                                      value={
-                                        quantities[
-                                          variant.variantId
-                                        ] ?? 0
-                                      }
-                                      onChange={(event) =>
-                                        setQuantity(
-                                          variant.variantId,
-                                          event.target.value,
-                                        )
-                                      }
-                                      disabled={saving}
-                                    />
-
-                                    <small
-                                      className={
-                                        variant.availableStock <= 5
-                                          ? styles.stockLow
-                                          : styles.stockHint
-                                      }
-                                    >
-                                      vrij{" "}
-                                      {variant.availableStock}
-                                    </small>
-                                  </div>
-                                ) : (
-                                  <span
-                                    className={
-                                      styles.notAvailable
-                                    }
-                                  >
-                                    —
-                                  </span>
-                                )}
-                              </td>
-                            );
-                          })}
-
-                          <td className="table-number">
-                            <strong>{rowTotal}</strong>
-                          </td>
-                        </tr>
-                      );
-                    })}
-
-                    {!rows.length && (
-                      <tr>
-                        <td
-                          colSpan={allSizes.length + 3}
-                          style={{ padding: 24 }}
-                        >
-                          Geen artikelen gevonden.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </article>
+      <LinesCard>
+        <div className={exactForm.linesToolbar}>
+          <input
+            className={exactForm.control}
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Zoek artikel op artikelnummer, naam of kleur"
+            disabled={loading}
+          />
         </div>
 
-        <aside className={styles.sideColumn}>
-          <article className="content-card">
-            <div className="content-card-header">
-              <h2 className="content-card-title">
-                Ordersamenvatting
-              </h2>
-            </div>
+        {loading ? (
+          <div style={{ padding: 24, fontSize: 12 }}>
+            Klanten en artikelen laden...
+          </div>
+        ) : (
+          <div className={exactTable.wrap}>
+            <table className={exactTable.table}>
+              <thead>
+                <tr>
+                  <th style={{ width: 52 }}>Foto</th>
+                  <th>Artikel</th>
+                  <th>Omschrijving</th>
+                  {allSizes.map((size) => (
+                    <th key={size} className={exactTable.right}>
+                      {size}
+                    </th>
+                  ))}
+                  <th className={exactTable.right}>Aantal</th>
+                  <th className={exactTable.right}>Prijs per eenheid</th>
+                  <th className={exactTable.right}>Bedrag excl. btw</th>
+                </tr>
+              </thead>
 
-            <dl className={styles.summaryList}>
-              <div>
-                <dt>Klant</dt>
-                <dd>{customer?.companyName ?? "—"}</dd>
-              </div>
+              <tbody>
+                {rows.length === 0 && (
+                  <tr>
+                    <td
+                      colSpan={6 + allSizes.length}
+                      style={{
+                        padding: 24,
+                        textAlign: "center",
+                        color: "var(--text-muted)",
+                      }}
+                    >
+                      {search.trim()
+                        ? "Geen artikelen gevonden voor deze zoekopdracht."
+                        : "Zoek hierboven een artikel om aan de order toe te voegen."}
+                    </td>
+                  </tr>
+                )}
 
-              <div>
-                <dt>Orderregels</dt>
-                <dd>{selectedLines.length}</dd>
-              </div>
+                {rows.map((row) => {
+                  const variantsBySize = new Map(
+                    row.variants.map((variant) => [variant.size, variant]),
+                  );
+                  const rowTotal = row.variants.reduce(
+                    (total, variant) =>
+                      total + (quantities[variant.variantId] ?? 0),
+                    0,
+                  );
+                  const rowAmount = row.variants.reduce((total, variant) => {
+                    const line = linesByVariant.get(variant.variantId);
+                    return total + (line ? line.quantity * line.unitPrice : 0);
+                  }, 0);
+                  const firstVariant = row.variants[0];
+                  const rowPrice =
+                    (firstVariant &&
+                      linesByVariant.get(firstVariant.variantId)?.unitPrice) ??
+                    firstVariant?.unitPrice ??
+                    0;
 
-              <div>
-                <dt>Aantal stuks</dt>
-                <dd>{totalQuantity}</dd>
-              </div>
+                  return (
+                    <tr key={row.key}>
+                      <td style={{ padding: "3px 10px" }}>
+                        {row.imageUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={row.imageUrl}
+                            alt={row.productName}
+                            style={{
+                              width: 34,
+                              height: 34,
+                              objectFit: "cover",
+                              borderRadius: 2,
+                              border: "1px solid var(--border)",
+                              display: "block",
+                            }}
+                          />
+                        ) : (
+                          <div
+                            style={{
+                              width: 34,
+                              height: 34,
+                              border: "1px dashed var(--border)",
+                              borderRadius: 2,
+                            }}
+                            title="Geen foto"
+                          />
+                        )}
+                      </td>
+                      <td>{row.articleCode}</td>
+                      <td>
+                        {row.productName} · {row.color}
+                      </td>
 
-              <div>
-                <dt>Subtotaal</dt>
-                <dd>
-                  €{" "}
-                  {subtotalBeforeDiscount.toLocaleString(
-                    "nl-NL",
-                    {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    },
-                  )}
-                </dd>
-              </div>
+                      {allSizes.map((size) => {
+                        const variant = variantsBySize.get(size);
+                        return (
+                          <td
+                            key={size}
+                            className={exactTable.right}
+                            style={{ padding: "3px 6px" }}
+                          >
+                            {variant ? (
+                              <div>
+                                <input
+                                  aria-label={`${row.articleCode} maat ${size}`}
+                                  className={exactForm.quantity}
+                                  type="number"
+                                  min="0"
+                                  value={quantities[variant.variantId] ?? 0}
+                                  onChange={(event) =>
+                                    setQuantity(
+                                      variant.variantId,
+                                      event.target.value,
+                                    )
+                                  }
+                                  disabled={saving}
+                                />
+                                <small
+                                  className={
+                                    variant.availableStock <= 5
+                                      ? styles.stockLow
+                                      : styles.stockHint
+                                  }
+                                >
+                                  vrij {variant.availableStock}
+                                </small>
+                              </div>
+                            ) : (
+                              <span className={styles.notAvailable}>—</span>
+                            )}
+                          </td>
+                        );
+                      })}
 
-              <div>
-                <dt>Korting</dt>
-                <dd>{discountPercentage}%</dd>
-              </div>
+                      <td className={exactTable.right}>
+                        <strong>{rowTotal}</strong>
+                      </td>
+                      <td className={exactTable.right}>{formatMoney(rowPrice)}</td>
+                      <td className={exactTable.right}>{formatMoney(rowAmount)}</td>
+                    </tr>
+                  );
+                })}
 
-              <div>
-                <dt>Na korting</dt>
-                <dd>
-                  €{" "}
-                  {subtotal.toLocaleString("nl-NL", {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                  })}
-                </dd>
-              </div>
-            </dl>
-          </article>
-        </aside>
-      </section>
+                {rows.length > 0 && (
+                  <tr className={exactTable.total}>
+                    <td />
+                    <td>Totaal</td>
+                    <td />
+                    {allSizes.map((size) => (
+                      <td key={size} className={exactTable.right}>
+                        {selectedLines
+                          .filter((line) => line.size === size)
+                          .reduce((total, line) => total + line.quantity, 0)}
+                      </td>
+                    ))}
+                    <td className={exactTable.right}>{totalQuantity}</td>
+                    <td />
+                    <td className={exactTable.right}>
+                      {formatMoney(subtotalBeforeDiscount)}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </LinesCard>
 
-      {error && <div className={styles.error}>{error}</div>}
-
-      <div className={styles.actions}>
-        <Link
-          href="/verkoop"
-          className="button button-secondary"
-        >
-          Annuleren
-        </Link>
-
-        <button
-          className="button button-primary"
-          type="button"
-          onClick={() => void handleSave()}
-          disabled={
-            loading ||
-            saving ||
-            !customer ||
-            selectedLines.length === 0
-          }
-        >
-          {saving
-            ? isAgent ? "Order plaatsen..." : "Verkooporder opslaan..."
-            : isAgent ? (mode === "edit" ? "Order opslaan" : "Order plaatsen") : "Verkooporder opslaan"}
-        </button>
-      </div>
+      <TotalsPanel
+        rows={[
+          { label: "Klant", value: customer?.companyName ?? "—" },
+          {
+            label: "Orderregels",
+            value: selectedLines.filter((line) => line.quantity > 0).length,
+          },
+          { label: "Aantal stuks", value: totalQuantity },
+          { label: "Subtotaal", value: formatMoney(subtotalBeforeDiscount) },
+          { label: `Korting (${discountPercentage}%)`, value: formatMoney(subtotal - subtotalBeforeDiscount) },
+          { label: "Bedrag excl. btw", value: formatMoney(subtotal), grand: true },
+        ]}
+      />
     </div>
   );
 }

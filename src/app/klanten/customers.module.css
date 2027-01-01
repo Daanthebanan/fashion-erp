@@ -621,3 +621,56 @@ textarea:focus {
 :global(table):has(.tableLink) tbody tr:hover {
   background: #f8fafc;
 }
+
+/* ---------- Exact-stijl klantkaart ---------- */
+.exactCard {
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: var(--shadow-card);
+}
+
+.exactCard .section {
+  padding: 14px 16px 18px;
+}
+
+.exactCard .sectionTitle h3 {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.exactCard .sectionTitle p {
+  font-size: 11px;
+}
+
+.exactCard .formGrid {
+  gap: 8px 24px;
+}
+
+.exactCard .formGrid label {
+  display: grid;
+  grid-template-columns: minmax(110px, 38%) minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+
+.exactCard .formGrid label > span {
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.exactCard .formGrid input,
+.exactCard .formGrid select,
+.exactCard textarea {
+  height: 26px;
+  border: 1px solid #c9ced6;
+  border-radius: 2px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.exactCard textarea {
+  height: auto;
+  padding: 6px 8px;
+}

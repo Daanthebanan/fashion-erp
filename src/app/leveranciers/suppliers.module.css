@@ -592,3 +592,49 @@
     width: 100%;
   }
 }
+
+/* ---------- Exact-stijl leverancierskaart ---------- */
+.exactCard {
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: var(--shadow-card);
+}
+
+.exactCard .section {
+  padding: 14px 16px 18px;
+}
+
+.exactCard .formGrid,
+.exactCard .grid {
+  gap: 8px 24px;
+}
+
+.exactCard .formGrid label,
+.exactCard .grid label,
+.exactCard .field {
+  display: grid;
+  grid-template-columns: minmax(110px, 38%) minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+
+.exactCard .formGrid label > span,
+.exactCard .grid label > span,
+.exactCard .fieldLabel {
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.exactCard .input,
+.exactCard .formGrid input,
+.exactCard .formGrid select,
+.exactCard .grid input,
+.exactCard .grid select {
+  height: 26px;
+  border: 1px solid #c9ced6;
+  border-radius: 2px;
+  padding: 0 8px;
+  font-size: 12px;
+}

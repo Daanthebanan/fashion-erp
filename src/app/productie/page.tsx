@@ -1,27 +1,43 @@
 "use client";
 
-import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
 import {
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
-import { PageHeader } from "@/components/ui/page-header";
-import { StatusBadge } from "@/components/ui/status-badge";
+  DataList,
+  DetailLink,
+  FilterBar,
+  FilterCheck,
+  FilterChecks,
+  FilterColumn,
+  FilterDateRange,
+  FilterField,
+  FilterLookup,
+  ListCard,
+  ListHeader,
+  ListLinkButton,
+  StatusDot,
+  downloadCsv,
+  formatAmount,
+  formatListDate,
+  inDateRange,
+  matchesWords,
+  sumBy,
+  uniqueOptions,
+  useAppliedFilters,
+  type DateRangeValue,
+  type ListColumn,
+  type StatusTone,
+} from "@/components/ui/exact-list";
+import { purchaseTabs } from "@/components/ui/exact-list/tabs";
 import {
-  getProductionDashboard,
   getProductionOrders,
   getProductionOrderTotals,
   isProductionOrderOverdue,
   type ProductionOrder,
   type ProductionOrderStatus,
 } from "@/lib/production";
-import styles from "./production.module.css";
 
-const statuses: Array<
-  ProductionOrderStatus | "Alle statussen"
-> = [
-  "Alle statussen",
+const STATUSES: ProductionOrderStatus[] = [
   "Concept",
   "Besteld",
   "In productie",
@@ -30,299 +46,246 @@ const statuses: Array<
   "Geannuleerd",
 ];
 
-function date(value: string) {
-  return value
-    ? new Intl.DateTimeFormat("nl-NL").format(
-        new Date(`${value}T12:00:00`),
-      )
-    : "—";
+function tone(status: ProductionOrderStatus): StatusTone {
+  if (status === "Ontvangen") return "success";
+  if (status === "In productie" || status === "Verzonden") return "info";
+  if (status === "Geannuleerd") return "danger";
+  if (status === "Besteld") return "warning";
+  return "neutral";
 }
 
-function money(value: number) {
-  return new Intl.NumberFormat("nl-NL", {
-    style: "currency",
-    currency: "EUR",
-  }).format(value);
-}
-
-function tone(status: ProductionOrderStatus) {
-  if (status === "Ontvangen") {
-    return "success" as const;
-  }
-
-  if (
-    status === "In productie" ||
-    status === "Verzonden"
-  ) {
-    return "info" as const;
-  }
-
-  if (status === "Geannuleerd") {
-    return "danger" as const;
-  }
-
-  if (status === "Besteld") {
-    return "warning" as const;
-  }
-
-  return "neutral" as const;
-}
+const EMPTY_RANGE: DateRangeValue = { from: "", to: "" };
+const DEFAULT_FILTERS = {
+  search: "",
+  supplier: "",
+  collection: "",
+  orderDate: EMPTY_RANGE,
+  deliveryDate: EMPTY_RANGE,
+  statuses: STATUSES,
+  overdueOnly: false,
+};
 
 export default function ProductionPage() {
-  const [orders, setOrders] = useState<
-    ProductionOrder[]
-  >([]);
-  const [search, setSearch] = useState("");
-  const [status, setStatus] = useState<
-    ProductionOrderStatus | "Alle statussen"
-  >("Alle statussen");
-  const [overdueOnly, setOverdueOnly] =
-    useState(false);
+  const router = useRouter();
+  const [orders, setOrders] = useState<ProductionOrder[]>([]);
+  const filters = useAppliedFilters(DEFAULT_FILTERS);
+  const f = filters.draft;
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setOrders(getProductionOrders());
   }, []);
 
-  const dashboard = useMemo(
-    () => getProductionDashboard(),
+  const options = useMemo(
+    () => ({
+      supplier: uniqueOptions(orders.map((o) => ({ value: o.supplierName }))),
+      collection: uniqueOptions(orders.map((o) => o.collectionCode && { value: o.collectionCode })),
+    }),
     [orders],
   );
 
   const filtered = useMemo(() => {
-    const query = search.trim().toLowerCase();
-
+    const a = filters.applied;
     return orders.filter((order) => {
       if (
-        status !== "Alle statussen" &&
-        order.status !== status
+        a.search &&
+        !matchesWords(
+          `${order.productionNumber} ${order.supplierName} ${order.supplierReference} ${order.collectionCode}`,
+          a.search,
+        )
       ) {
         return false;
       }
-
-      if (
-        overdueOnly &&
-        !isProductionOrderOverdue(order)
-      ) {
-        return false;
-      }
-
-      if (!query) {
-        return true;
-      }
-
-      return [
-        order.productionNumber,
-        order.supplierName,
-        order.supplierReference,
-        order.collectionCode,
-      ]
-        .join(" ")
-        .toLowerCase()
-        .includes(query);
+      if (a.supplier && !matchesWords(order.supplierName, a.supplier)) return false;
+      if (a.collection && !matchesWords(order.collectionCode ?? "", a.collection)) return false;
+      if (!inDateRange(order.orderDate, a.orderDate)) return false;
+      if (!inDateRange(order.expectedDeliveryDate, a.deliveryDate)) return false;
+      if (!a.statuses.includes(order.status)) return false;
+      if (a.overdueOnly && !isProductionOrderOverdue(order)) return false;
+      return true;
     });
-  }, [orders, search, status, overdueOnly]);
+  }, [orders, filters.applied]);
+
+  const columns: ListColumn<ProductionOrder>[] = [
+    {
+      key: "number",
+      header: "Productieorder",
+      render: (o) => o.productionNumber,
+      sortValue: (o) => o.productionNumber,
+    },
+    {
+      key: "details",
+      header: "Details",
+      align: "center",
+      narrow: true,
+      render: (o) => <DetailLink href={`/productie/${o.id}`} />,
+    },
+    {
+      key: "orderDate",
+      header: "Orderdatum",
+      render: (o) => formatListDate(o.orderDate),
+      sortValue: (o) => o.orderDate,
+    },
+    {
+      key: "deliveryDate",
+      header: "Geplande levering",
+      render: (o) =>
+        isProductionOrderOverdue(o) ? (
+          <span style={{ color: "var(--danger)" }} title="Te laat">
+            {formatListDate(o.expectedDeliveryDate)}
+          </span>
+        ) : (
+          formatListDate(o.expectedDeliveryDate)
+        ),
+      sortValue: (o) => o.expectedDeliveryDate,
+    },
+    {
+      key: "reference",
+      header: "Uw ref.",
+      render: (o) => o.supplierReference,
+      sortValue: (o) => o.supplierReference,
+    },
+    {
+      key: "supplier",
+      header: "Leverancier",
+      render: (o) => o.supplierName,
+      sortValue: (o) => o.supplierName,
+    },
+    {
+      key: "collection",
+      header: "Collectie",
+      render: (o) => o.collectionCode,
+      sortValue: (o) => o.collectionCode,
+    },
+    {
+      key: "ordered",
+      header: "Stuks",
+      align: "right",
+      render: (o) => getProductionOrderTotals(o).orderedQuantity,
+      sortValue: (o) => getProductionOrderTotals(o).orderedQuantity,
+      total: (rows) => sumBy(rows, (o) => getProductionOrderTotals(o).orderedQuantity),
+    },
+    {
+      key: "received",
+      header: "Ontvangen",
+      align: "right",
+      render: (o) => getProductionOrderTotals(o).receivedQuantity,
+      sortValue: (o) => getProductionOrderTotals(o).receivedQuantity,
+      total: (rows) => sumBy(rows, (o) => getProductionOrderTotals(o).receivedQuantity),
+    },
+    {
+      key: "value",
+      header: "Waarde (EUR)",
+      align: "right",
+      render: (o) => formatAmount(getProductionOrderTotals(o).value),
+      sortValue: (o) => getProductionOrderTotals(o).value,
+      total: (rows) => formatAmount(sumBy(rows, (o) => getProductionOrderTotals(o).value)),
+    },
+    {
+      key: "status",
+      header: "Status",
+      render: (o) => <StatusDot label={o.status} tone={tone(o.status)} />,
+      sortValue: (o) => STATUSES.indexOf(o.status),
+    },
+  ];
 
   return (
     <div>
-      <PageHeader
-        eyebrow="Inkoop"
+      <ListHeader
         title="Productie"
-        description="Plan eenvoudige productieorders en boek ontvangen productie direct op voorraad."
-        action={
-          <Link
-            href="/productie/nieuw"
-            className="button button-primary"
-          >
-            + Nieuwe productieorder
-          </Link>
-        }
+        tabs={purchaseTabs("productie")}
+        primaryAction={{ label: "Nieuw", href: "/productie/nieuw" }}
+        menu={[
+          {
+            label: "Exporteren naar CSV",
+            onClick: () =>
+              downloadCsv(
+                "stitch-productie.csv",
+                ["Productieorder", "Orderdatum", "Geplande levering", "Referentie", "Leverancier", "Collectie", "Stuks", "Ontvangen", "Waarde", "Status"],
+                filtered.map((o) => {
+                  const t = getProductionOrderTotals(o);
+                  return [
+                    o.productionNumber,
+                    formatListDate(o.orderDate),
+                    formatListDate(o.expectedDeliveryDate),
+                    o.supplierReference,
+                    o.supplierName,
+                    o.collectionCode,
+                    t.orderedQuantity,
+                    t.receivedQuantity,
+                    formatAmount(t.value),
+                    o.status,
+                  ];
+                }),
+              ),
+          },
+        ]}
       />
 
-      <section className={styles.metricGrid}>
-        <article className="metric-card">
-          <div className="metric-label">
-            Open productie
-          </div>
-          <div className="metric-value">
-            {dashboard.open}
-          </div>
-          <div className="metric-detail">
-            actieve orders
-          </div>
-        </article>
-
-        <article className="metric-card">
-          <div className="metric-label">
-            In productie
-          </div>
-          <div className="metric-value">
-            {dashboard.inProduction}
-          </div>
-          <div className="metric-detail">
-            bij leveranciers
-          </div>
-        </article>
-
-        <article className="metric-card">
-          <div className="metric-label">
-            Onderweg
-          </div>
-          <div className="metric-value">
-            {dashboard.inTransit}
-          </div>
-          <div className="metric-detail">
-            verzonden
-          </div>
-        </article>
-
-        <article className="metric-card">
-          <div className="metric-label">
-            Te laat
-          </div>
-          <div className="metric-value">
-            {dashboard.overdue}
-          </div>
-          <div className="metric-detail">
-            geplande leverdatum verstreken
-          </div>
-        </article>
-      </section>
-
-      <section className="content-card">
-        <div className="content-card-toolbar">
-          <div className="table-search">
-            <span>⌕</span>
-            <input
-              type="search"
-              value={search}
-              onChange={(event) =>
-                setSearch(event.target.value)
-              }
-              placeholder="Zoek productieorder, leverancier of collectie..."
-            />
-          </div>
-
-          <div className={styles.filters}>
-            <select
-              value={status}
-              onChange={(event) =>
-                setStatus(
-                  event.target
-                    .value as ProductionOrderStatus | "Alle statussen",
-                )
-              }
-            >
-              {statuses.map((item) => (
-                <option key={item}>
-                  {item}
-                </option>
-              ))}
-            </select>
-
-            <label>
-              <input
-                type="checkbox"
-                checked={overdueOnly}
-                onChange={(event) =>
-                  setOverdueOnly(
-                    event.target.checked,
-                  )
-                }
+      <ListCard>
+        <FilterBar
+          search={f.search}
+          onSearchChange={(value) => filters.update("search", value)}
+          searchPlaceholder="Productieorder, leverancier of collectie"
+          onApply={filters.apply}
+          onReset={filters.reset}
+        >
+          <FilterColumn>
+            <FilterField label="Orderdatum">
+              <FilterDateRange
+                value={f.orderDate}
+                onChange={(value) => filters.update("orderDate", value)}
               />
-              Alleen te laat
-            </label>
-          </div>
-        </div>
+            </FilterField>
+            <FilterField label="Geplande levering">
+              <FilterDateRange
+                value={f.deliveryDate}
+                onChange={(value) => filters.update("deliveryDate", value)}
+              />
+            </FilterField>
+            <FilterField label="Status">
+              <FilterChecks
+                options={STATUSES}
+                value={f.statuses}
+                onChange={(value) => filters.update("statuses", value)}
+              />
+            </FilterField>
+            <FilterField label="Levering">
+              <FilterCheck
+                label="Alleen te laat"
+                checked={f.overdueOnly}
+                onChange={(value) => filters.update("overdueOnly", value)}
+              />
+            </FilterField>
+          </FilterColumn>
+          <FilterColumn>
+            <FilterField label="Leverancier">
+              <FilterLookup
+                value={f.supplier}
+                onValueChange={(value) => filters.update("supplier", value)}
+                options={options.supplier}
+              />
+            </FilterField>
+            <FilterField label="Collectie">
+              <FilterLookup
+                value={f.collection}
+                onValueChange={(value) => filters.update("collection", value)}
+                options={options.collection}
+              />
+            </FilterField>
+          </FilterColumn>
+        </FilterBar>
 
-        <div className="table-wrapper">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Productieorder</th>
-                <th>Leverancier</th>
-                <th>Collectie</th>
-                <th>Geplande levering</th>
-                <th>Status</th>
-                <th className="table-number">
-                  Stuks
-                </th>
-                <th className="table-number">
-                  Waarde
-                </th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {filtered.map((order) => {
-                const totals =
-                  getProductionOrderTotals(order);
-
-                const late =
-                  isProductionOrderOverdue(order);
-
-                return (
-                  <tr key={order.id}>
-                    <td>
-                      <Link
-                        href={`/productie/${order.id}`}
-                        className="table-link"
-                      >
-                        {order.productionNumber}
-                      </Link>
-                      <div className={styles.meta}>
-                        {order.supplierReference ||
-                          "Geen referentie"}
-                      </div>
-                    </td>
-
-                    <td className="table-primary">
-                      {order.supplierName}
-                    </td>
-
-                    <td>{order.collectionCode}</td>
-
-                    <td
-                      className={
-                        late ? styles.overdue : ""
-                      }
-                    >
-                      {date(
-                        order.expectedDeliveryDate,
-                      )}
-                      {late && (
-                        <div className={styles.meta}>
-                          Te laat
-                        </div>
-                      )}
-                    </td>
-
-                    <td>
-                      <StatusBadge
-                        label={order.status}
-                        tone={tone(order.status)}
-                      />
-                    </td>
-
-                    <td className="table-number">
-                      {totals.orderedQuantity}
-                    </td>
-
-                    <td className="table-number table-primary">
-                      {money(totals.value)}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-
-        {filtered.length === 0 && (
-          <div className={styles.empty}>
-            Geen productieorders gevonden.
-          </div>
-        )}
-      </section>
+        <DataList
+          rows={filtered}
+          columns={columns}
+          getRowKey={(o) => o.id}
+          onRowClick={(o) => router.push(`/productie/${o.id}`)}
+          defaultSort={{ key: "deliveryDate", direction: "asc" }}
+          emptyMessage="Geen productieorders gevonden."
+          footerLeft={<ListLinkButton href="/inkoop">Inkooporders</ListLinkButton>}
+        />
+      </ListCard>
     </div>
   );
 }

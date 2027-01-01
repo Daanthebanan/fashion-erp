@@ -467,3 +467,37 @@
   color: #a12a2a;
   font-size: 13px;
 }
+
+/* ---------- Exact-cockpit uitstraling (alleen vormgeving) ---------- */
+.cardHeader {
+  padding: 14px 16px 8px;
+}
+
+.cardHeader :global(.content-card-title) {
+  color: var(--text-primary);
+  font-size: 17px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.toggle button {
+  border-radius: 0;
+}
+
+.toggle .toggleActive {
+  background: var(--primary);
+  color: #fff;
+}
+
+.stockTop :global(.metric-label) {
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.stockTop :global(.metric-value) {
+  margin-top: 6px;
+  color: var(--primary);
+  font-size: 28px;
+  font-weight: 400;
+}
