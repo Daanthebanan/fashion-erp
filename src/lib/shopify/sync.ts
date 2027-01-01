@@ -30,8 +30,10 @@ import {
  * - Heeft de sync zelf een artikel op concept gezet en mag het weer, dan zet
  *   de sync het terug op actief. Met de hand op concept gezette artikelen
  *   blijven op concept. Het logboek (shopify_sync_runs) is het geheugen.
+ * - Collectie en seizoen (SS27, HS27) gaan niet naar Shopify: niet in tags,
+ *   webadres of bestandsnamen van foto's. Alleen de SKU bevat ze nog.
  * - Een nieuw product komt in Shopify als concept (DRAFT). Titel, omschrijving,
- *   handle, merk, type en tags worden alleen bij het aanmaken gezet, zodat
+ *   handle, merk en type worden alleen bij het aanmaken gezet, zodat
  *   aanpassingen in Shopify blijven staan. Varianten, opties (Kleur, Maat),
  *   SKU's, prijzen en foto's worden bij elke run bijgewerkt.
  * - Idempotent op SKU: eerst via de koppeltabel, anders zoekt de sync in
@@ -248,7 +250,7 @@ function buildProductSetInput({
         originalSource: signedUrls.get(media.assetId) as string,
         alt: product.name,
         contentType: "IMAGE",
-        filename: `${slugify(product.name)}-${product.code.toLowerCase()}-${index + 1}.${
+        filename: `${slugify(product.name)}-${index + 1}.${
           media.path.split(".").pop()?.toLowerCase() || "png"
         }`,
       },
@@ -333,11 +335,13 @@ function buildProductSetInput({
 
   if (!existing) {
     input.title = product.name;
-    input.handle = slugify(`${product.name} ${product.code}`);
+    // Geen artikelcode of seizoen in het webadres: consumenten mogen niet
+    // kunnen zien uit welke collectie een artikel komt. Is de naam al in
+    // gebruik, dan maakt Shopify het adres zelf uniek.
+    input.handle = slugify(product.name);
     input.status = "DRAFT";
     input.vendor = product.brand || "Ophea";
     if (product.category) input.productType = product.category;
-    if (product.collection) input.tags = [product.collection];
     const description = buildDescription(product);
     if (description) input.descriptionHtml = description;
   }

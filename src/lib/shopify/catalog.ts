@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isActiveVariant } from "@/lib/variant-activity";
 
 /**
  * Leest uit Stitch wat er naar Shopify moet: actieve artikelen met hun
@@ -214,10 +215,18 @@ export async function loadStitchProducts(
     const productPrice = num(profile.recommendedRetailPrice);
     const preferredSizes = Array.isArray(profile.sizes) ? profile.sizes.map(String) : [];
     // Varianten met profile.notProduced = true (maat/kleur die niet gemaakt
-    // wordt) gaan niet naar de webshop; staan ze al in Shopify, dan haalt de
-    // sync ze daar weg.
+    // wordt) of met een kleur of maat die bij het artikel niet meer is
+    // aangevinkt, gaan niet naar de webshop; staan ze al in Shopify, dan
+    // haalt de sync ze daar weg.
+    const activeLists = {
+      colors: Array.isArray(profile.colors) ? profile.colors.map(String) : [],
+      sizes: preferredSizes,
+    };
     const productVariants = (variantsByProduct.get(row.id) ?? [])
       .filter((variant) => variant.profile?.notProduced !== true)
+      .filter((variant) =>
+        isActiveVariant(activeLists, { color: str(variant.color), size: str(variant.size) }),
+      )
       .map((variant) => {
       const variantProfile = variant.profile ?? {};
       const variantPrice = num(variantProfile.recommendedRetailPrice);
