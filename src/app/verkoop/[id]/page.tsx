@@ -84,6 +84,12 @@ export default function SalesOrderDetailPage() {
         if (active) {
           setOrder(loadedOrder);
         }
+        // Order uit de klantomgeving geopend: weg bij "Te doen".
+        if (loadedOrder?.source === "klantomgeving" && !loadedOrder.portalSeenAt) {
+          void fetch(`/api/sales-orders/${encodeURIComponent(params.id)}/portal-seen`, {
+            method: "POST",
+          }).catch(() => undefined);
+        }
       } catch (caughtError) {
         if (active) {
           setOrder(null);

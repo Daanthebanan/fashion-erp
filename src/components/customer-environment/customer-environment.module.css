@@ -1,0 +1,140 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.intro {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.form input,
+.form select {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  padding: 7px 10px;
+  color: var(--text-primary);
+  font-size: 14px;
+}
+
+.check {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 8px !important;
+  color: var(--text-primary) !important;
+  font-size: 14px !important;
+}
+
+.button {
+  border: 1px solid var(--primary);
+  border-radius: 4px;
+  background: var(--primary);
+  padding: 7px 16px;
+  color: #fff;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.linkButton {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--primary);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.danger {
+  color: var(--danger);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.table th {
+  border-bottom: 1px solid var(--border);
+  padding: 8px 10px;
+  color: var(--text-secondary);
+  font-weight: 500;
+  text-align: left;
+}
+
+.table td {
+  border-bottom: 1px solid var(--border-light);
+  padding: 8px 10px;
+  vertical-align: middle;
+}
+
+.actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.message {
+  border-radius: 4px;
+  background: var(--success-light);
+  padding: 10px 12px;
+  color: var(--success);
+  font-size: 14px;
+}
+
+.error {
+  border-radius: 4px;
+  background: var(--danger-light);
+  padding: 10px 12px;
+  color: var(--danger);
+  font-size: 14px;
+}
+
+.warning {
+  border-radius: 4px;
+  background: var(--warning-light);
+  padding: 10px 12px;
+  color: var(--warning);
+  font-size: 14px;
+}
+
+.muted {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.card {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  padding: 20px;
+}
+
+.card h2 {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 600;
+}

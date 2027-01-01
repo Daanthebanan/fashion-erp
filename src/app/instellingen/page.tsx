@@ -53,6 +53,13 @@ const settings = [
     label: "Toegangsbeheer",
   },
   {
+    title: "Klantomgeving",
+    description:
+      "Wholesale-klanten bekijken de collectie, hun prijzen en hun geschiedenis op stitchfashionerp.com/portal.",
+    href: "/instellingen/klantomgeving",
+    label: "B2B",
+  },
+  {
     title: "Modules",
     description:
       "Schakel optionele onderdelen zoals Productie in of uit.",

@@ -24,7 +24,7 @@ const texts = {
 export default async function ForgotPasswordPage({
   searchParams,
 }: {
-  searchParams: Promise<{ verstuurd?: string; lang?: string }>;
+  searchParams: Promise<{ verstuurd?: string; lang?: string; bedrijf?: string }>;
 }) {
   const params = await searchParams;
   const language = params.lang === "en" ? "en" : "nl";
@@ -47,6 +47,7 @@ export default async function ForgotPasswordPage({
             <p>{t.intro}</p>
             <form action={requestPasswordReset}>
               <input type="hidden" name="lang" value={language} />
+              <input type="hidden" name="bedrijf" value={params.bedrijf ?? ""} />
               <label>
                 <span>{t.email}</span>
                 <input name="email" type="email" autoComplete="email" required />
@@ -56,7 +57,7 @@ export default async function ForgotPasswordPage({
           </>
         )}
         <p style={{ marginTop: 16 }}>
-          <Link href="/login">{t.back}</Link>
+          <Link href={params.bedrijf ? `/portal/${params.bedrijf}` : "/login"}>{t.back}</Link>
         </p>
       </section>
     </main>

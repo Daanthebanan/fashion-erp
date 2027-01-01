@@ -51,11 +51,12 @@ import {
   type CustomerContact,
   type CustomerGeneralForm,
 } from "./components/CustomerTabs";
+import { CustomerPortalUsers } from "@/components/customer-environment/customer-portal-users";
 import styles from "./customers.module.css";
 
 type StatusFilter = "Actief" | "Gearchiveerd" | "Alles";
-type CustomerTab = "Algemeen" | "Contactpersonen" | "Adressen" | "Financieel" | "Orders" | "Notities";
-const customerTabs: CustomerTab[] = ["Algemeen", "Contactpersonen", "Adressen", "Financieel", "Orders", "Notities"];
+type CustomerTab = "Algemeen" | "Contactpersonen" | "Adressen" | "Financieel" | "Orders" | "Klantomgeving" | "Notities";
+const customerTabs: CustomerTab[] = ["Algemeen", "Contactpersonen", "Adressen", "Financieel", "Orders", "Klantomgeving", "Notities"];
 
 type CustomerCrmData = {
   street?: string;
@@ -934,7 +935,10 @@ export default function CustomersPage() {
         <ListHeader
           title=""
           hideTitle
-          tabs={customerTabs.map((tab) => ({
+          tabs={customerTabs
+            // De klantomgeving beheert alleen de binnendienst, voor een opgeslagen klant.
+            .filter((tab) => tab !== "Klantomgeving" || (editingCustomer && !access?.isAgent))
+            .map((tab) => ({
             label: tab,
             href: "#",
             active: activeTab === tab,
@@ -954,6 +958,14 @@ export default function CustomersPage() {
               ) : (
                 <CustomerOrdersTab />
               ))}
+            {activeTab === "Klantomgeving" && editingCustomer && !access?.isAgent && (
+              <CustomerPortalUsers
+                customerId={editingCustomer.id}
+                defaultLanguage={form.language === "Engels" ? "en" : "nl"}
+                defaultEmail=""
+                defaultName=""
+              />
+            )}
             {activeTab === "Notities" && <CustomerNotesTab />}
           </div>
         </section>
