@@ -229,6 +229,8 @@ export async function sendCustomerOrderConfirmation(
     /** Extra cc, bijv. de agent die de order plaatste. */
     ccExtra?: string[];
     bcc?: string;
+    /** Antwoorden op de bevestiging gaan hierheen (het orderadres, bijv. sales@). */
+    replyTo?: string;
     language: PortalLanguage;
   },
 ): Promise<{ sent: boolean; reason?: string }> {
@@ -250,7 +252,7 @@ export async function sendCustomerOrderConfirmation(
       from: `${(branding.fromName || branding.name).replace(/[<>"]/g, "")} <${
         branding.fromAddress || senderAddress(config.address, branding.slug)
       }>`,
-      reply_to: branding.replyTo || undefined,
+      reply_to: (options.replyTo && options.replyTo.includes("@") ? options.replyTo : branding.replyTo) || undefined,
       to: [to],
       cc,
       bcc,

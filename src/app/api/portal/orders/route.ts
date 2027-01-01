@@ -346,6 +346,7 @@ export async function POST(request: Request) {
       origin,
       to: placedBy ?? "",
       cc: company.to,
+      replyTo: company.to,
       bcc: company.bcc,
       language: context.language,
       orderId: order.id,

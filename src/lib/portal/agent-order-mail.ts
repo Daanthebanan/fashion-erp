@@ -90,6 +90,7 @@ export async function sendAgentOrderConfirmation(options: {
       origin: options.origin,
       to,
       cc: company.to,
+      replyTo: company.to,
       // De besteller uit de klantomgeving krijgt hem altijd, ook als er een ander klantadres is.
       ccExtra: [options.viaAgent === false ? "" : options.agentEmail, orderCc, placedBy],
       bcc: company.bcc,
