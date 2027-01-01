@@ -1,5 +1,7 @@
 "use client";
 
+import { isActiveVariant } from "@/lib/variant-activity";
+
 import Link from "next/link";
 import {
   useEffect,
@@ -867,8 +869,17 @@ export default function ProductDetailPage() {
             </thead>
 
             <tbody>
-              {product.variants.map(
+              {[...product.variants]
+                // Actieve varianten eerst; uitgezette (kleur of maat staat niet
+                // meer aan, maar er staan nog orders op) onderaan.
+                .sort(
+                  (a, b) =>
+                    Number(!isActiveVariant(product, a)) -
+                    Number(!isActiveVariant(product, b)),
+                )
+                .map(
                 (variant) => {
+                  const inactive = !isActiveVariant(product, variant);
                   const available =
                     variant.physicalStock -
                     variant.reservedStock;
@@ -889,11 +900,19 @@ export default function ProductDetailPage() {
                     );
 
                   return (
-                    <tr key={variant.id}>
+                    <tr
+                      key={variant.id}
+                      className={inactive ? styles.inactiveVariant : undefined}
+                    >
                       <td>
-                        <span className="table-link">
+                        <span className={inactive ? undefined : "table-link"}>
                           {variant.sku}
                         </span>
+                        {inactive && (
+                          <div className={styles.inactiveLabel}>
+                            Uitgezet · staat nog op orders
+                          </div>
+                        )}
                       </td>
 
                       <td className="table-primary">
@@ -903,7 +922,9 @@ export default function ProductDetailPage() {
                       <td>{variant.size}</td>
 
                       <td>
-                        {primaryBarcode ? (
+                        {inactive && !primaryBarcode ? (
+                          "—"
+                        ) : primaryBarcode ? (
                           <div
                             className={
                               styles.barcodeCell
@@ -985,9 +1006,9 @@ export default function ProductDetailPage() {
                         {available}
                       </td>
 
-                      <td className="table-number">{formatCurrency(variant.totalCost)}</td>
-                      <td className="table-number">{formatCurrency(variant.wholesalePrice)}</td>
-                      <td className="table-number">{formatCurrency(variant.recommendedRetailPrice)}</td>
+                      <td className="table-number">{inactive ? "—" : formatCurrency(variant.totalCost)}</td>
+                      <td className="table-number">{inactive ? "—" : formatCurrency(variant.wholesalePrice)}</td>
+                      <td className="table-number">{inactive ? "—" : formatCurrency(variant.recommendedRetailPrice)}</td>
 
                       <td>
                         <button
