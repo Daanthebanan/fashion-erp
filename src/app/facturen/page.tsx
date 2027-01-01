@@ -1,13 +1,35 @@
 "use client";
 
-import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
 import {
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
-import { PageHeader } from "@/components/ui/page-header";
-import { StatusBadge } from "@/components/ui/status-badge";
+  DataList,
+  DetailLink,
+  FilterBar,
+  FilterCheck,
+  FilterChecks,
+  FilterColumn,
+  FilterDateRange,
+  FilterField,
+  FilterLookup,
+  ListCard,
+  ListHeader,
+  ListLinkButton,
+  StatusDot,
+  downloadCsv,
+  exactButton,
+  formatAmount,
+  formatListDate,
+  inDateRange,
+  matchesWords,
+  sumBy,
+  uniqueOptions,
+  useAppliedFilters,
+  type DateRangeValue,
+  type ListColumn,
+  type StatusTone,
+} from "@/components/ui/exact-list";
+import { financeTabs } from "@/components/ui/exact-list/tabs";
 import {
   getInvoiceOutstandingAmount,
   getInvoices,
@@ -15,116 +37,115 @@ import {
   type InvoiceStatus,
 } from "@/lib/invoice-api";
 
-type StatusTone =
-  | "success"
-  | "warning"
-  | "danger"
-  | "info"
-  | "neutral";
+const STATUSES: InvoiceStatus[] = [
+  "Concept",
+  "Definitief",
+  "Verzonden",
+  "Deels betaald",
+  "Betaald",
+  "Vervallen",
+  "Gecrediteerd",
+];
 
-function getTone(
-  status: InvoiceStatus,
-): StatusTone {
-  if (status === "Betaald") {
-    return "success";
-  }
-
-  if (status === "Deels betaald") {
-    return "warning";
-  }
-
-  if (status === "Vervallen") {
-    return "danger";
-  }
-
-  if (
-    status === "Definitief" ||
-    status === "Verzonden"
-  ) {
-    return "info";
-  }
-
+function getTone(status: InvoiceStatus): StatusTone {
+  if (status === "Betaald") return "success";
+  if (status === "Deels betaald") return "warning";
+  if (status === "Vervallen") return "danger";
+  if (status === "Definitief" || status === "Verzonden") return "info";
   return "neutral";
 }
 
-function formatCurrency(value: number) {
-  return new Intl.NumberFormat("nl-NL", {
-    style: "currency",
-    currency: "EUR",
-  }).format(value);
-}
+const EMPTY_RANGE: DateRangeValue = { from: "", to: "" };
 
-function formatDate(value: string) {
-  if (!value) {
-    return "—";
-  }
+const DEFAULT_FILTERS = {
+  search: "",
+  customer: "",
+  invoiceNumber: "",
+  salesOrder: "",
+  city: "",
+  invoiceDate: EMPTY_RANGE,
+  dueDate: EMPTY_RANGE,
+  statuses: STATUSES,
+  openOnly: [] as string[],
+  notInExact: false,
+};
 
-  const date = new Date(`${value}T12:00:00`);
-
-  if (Number.isNaN(date.getTime())) {
-    return "—";
-  }
-
-  return new Intl.DateTimeFormat("nl-NL").format(
-    date,
-  );
+function notBookedInExact(invoice: Invoice) {
+  return invoice.status !== "Concept" && !invoice.bookedInExactAt;
 }
 
 export default function InvoicesPage() {
-  const [invoices, setInvoices] = useState<
-    Invoice[]
-  >([]);
-  const [search, setSearch] = useState("");
-  const [status, setStatus] = useState(
-    "Alle statussen",
-  );
-  const [onlyNotInExact, setOnlyNotInExact] = useState(false);
+  const router = useRouter();
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [loading, setLoading] = useState(true);
+  const filters = useAppliedFilters(DEFAULT_FILTERS);
+  const f = filters.draft;
 
   useEffect(() => {
-    async function loadInvoices() {
-      const data = await getInvoices();
-      setInvoices(data);
-    }
-
-    loadInvoices();
+    void getInvoices()
+      .then(setInvoices)
+      .finally(() => setLoading(false));
   }, []);
 
-  const filteredInvoices = useMemo(() => {
-    const query = search.trim().toLowerCase();
-
-    return invoices.filter((invoice) => {
-      const matchesSearch =
-        !query ||
-        invoice.invoiceNumber
-          .toLowerCase()
-          .includes(query) ||
-        invoice.salesOrderNumber
-          .toLowerCase()
-          .includes(query) ||
-        invoice.customerName
-          .toLowerCase()
-          .includes(query);
-
-      const matchesStatus =
-        status === "Alle statussen" ||
-        invoice.status === status;
-
-      const matchesExact =
-        !onlyNotInExact ||
-        (invoice.status !== "Concept" && !invoice.bookedInExactAt);
-      return matchesSearch && matchesStatus && matchesExact;
-    });
-  }, [invoices, search, status, onlyNotInExact]);
-
-  const notInExact = invoices.filter(
-    (invoice) => invoice.status !== "Concept" && !invoice.bookedInExactAt,
+  const options = useMemo(
+    () => ({
+      customer: uniqueOptions(
+        invoices.map((i) => ({ value: i.customerName, detail: i.customerNumber })),
+      ),
+      invoiceNumber: uniqueOptions(
+        invoices.map((i) => ({ value: i.invoiceNumber, detail: i.customerName })),
+      ),
+      salesOrder: uniqueOptions(
+        invoices.map((i) => i.salesOrderNumber && { value: i.salesOrderNumber }),
+      ),
+      city: uniqueOptions(invoices.map((i) => i.city && { value: i.city })),
+    }),
+    [invoices],
   );
+
+  const filtered = useMemo(() => {
+    const a = filters.applied;
+    return invoices.filter((invoice) => {
+      if (
+        a.search &&
+        !matchesWords(
+          `${invoice.invoiceNumber} ${invoice.salesOrderNumber} ${invoice.customerName} ${invoice.customerNumber}`,
+          a.search,
+        )
+      ) {
+        return false;
+      }
+      if (
+        a.customer &&
+        !matchesWords(`${invoice.customerName} ${invoice.customerNumber}`, a.customer)
+      ) {
+        return false;
+      }
+      if (a.invoiceNumber && !matchesWords(invoice.invoiceNumber, a.invoiceNumber)) {
+        return false;
+      }
+      if (a.salesOrder && !matchesWords(invoice.salesOrderNumber ?? "", a.salesOrder)) {
+        return false;
+      }
+      if (a.city && !matchesWords(invoice.city ?? "", a.city)) return false;
+      if (!inDateRange(invoice.invoiceDate, a.invoiceDate)) return false;
+      if (!inDateRange(invoice.dueDate, a.dueDate)) return false;
+      if (!a.statuses.includes(invoice.status)) return false;
+      if (a.openOnly.length > 0 && getInvoiceOutstandingAmount(invoice) <= 0.005) {
+        return false;
+      }
+      if (a.notInExact && !notBookedInExact(invoice)) return false;
+      return true;
+    });
+  }, [invoices, filters.applied]);
+
+  const notInExactCount = invoices.filter(notBookedInExact).length;
 
   // Overzicht om de facturen handmatig in Exact te boeken: één tabblad met
   // de factuurkoppen en één met alle regels.
   async function exportForExact() {
     const XLSX = await import("xlsx");
-    const selection = filteredInvoices.filter((invoice) => invoice.status !== "Concept");
+    const selection = filtered.filter((invoice) => invoice.status !== "Concept");
     const headers = selection.map((invoice) => ({
       Factuurnummer: invoice.invoiceNumber,
       Factuurdatum: invoice.invoiceDate,
@@ -166,223 +187,248 @@ export default function InvoicesPage() {
     XLSX.writeFile(workbook, `facturen-voor-exact-${new Date().toISOString().slice(0, 10)}.xlsx`);
   }
 
-  const totalOutstanding = invoices.reduce(
-    (total, invoice) =>
-      total +
-      getInvoiceOutstandingAmount(invoice),
-    0,
-  );
+  const columns: ListColumn<Invoice>[] = [
+    {
+      key: "invoiceNumber",
+      header: "Factuurnummer",
+      render: (i) => i.invoiceNumber,
+      sortValue: (i) => i.invoiceNumber,
+    },
+    {
+      key: "details",
+      header: "Details",
+      align: "center",
+      narrow: true,
+      render: (i) => <DetailLink href={`/facturen/${i.id}`} />,
+    },
+    {
+      key: "invoiceDate",
+      header: "Factuurdatum",
+      render: (i) => formatListDate(i.invoiceDate),
+      sortValue: (i) => i.invoiceDate,
+    },
+    {
+      key: "dueDate",
+      header: "Vervaldatum",
+      render: (i) => formatListDate(i.dueDate),
+      sortValue: (i) => i.dueDate,
+    },
+    {
+      key: "salesOrder",
+      header: "Verkooporder",
+      render: (i) => i.salesOrderNumber,
+      sortValue: (i) => i.salesOrderNumber,
+    },
+    {
+      key: "customer",
+      header: "Klant",
+      render: (i) => (
+        <>
+          <span style={{ display: "inline-block", minWidth: 72, paddingRight: 8 }}>
+            {i.customerNumber}
+          </span>
+          {i.customerName}
+        </>
+      ),
+      sortValue: (i) => i.customerName,
+    },
+    {
+      key: "subtotal",
+      header: "Bedrag excl. btw",
+      align: "right",
+      render: (i) => formatAmount(i.subtotal),
+      sortValue: (i) => i.subtotal,
+      total: (rows) => formatAmount(sumBy(rows, (i) => i.subtotal)),
+    },
+    {
+      key: "vat",
+      header: "Btw",
+      align: "right",
+      render: (i) => formatAmount(i.vatAmount),
+      sortValue: (i) => i.vatAmount,
+      total: (rows) => formatAmount(sumBy(rows, (i) => i.vatAmount)),
+    },
+    {
+      key: "total",
+      header: "Factuurbedrag (+ btw)",
+      align: "right",
+      render: (i) => formatAmount(i.total),
+      sortValue: (i) => i.total,
+      total: (rows) => formatAmount(sumBy(rows, (i) => i.total)),
+    },
+    {
+      key: "outstanding",
+      header: "Openstaand",
+      align: "right",
+      render: (i) => formatAmount(getInvoiceOutstandingAmount(i)),
+      sortValue: (i) => getInvoiceOutstandingAmount(i),
+      total: (rows) => formatAmount(sumBy(rows, getInvoiceOutstandingAmount)),
+    },
+    {
+      key: "status",
+      header: "Status",
+      render: (i) => <StatusDot label={i.status} tone={getTone(i.status)} />,
+      sortValue: (i) => STATUSES.indexOf(i.status),
+    },
+    {
+      key: "exact",
+      header: "Exact",
+      render: (i) =>
+        i.bookedInExactAt ? (
+          <StatusDot label="Geboekt" tone="success" />
+        ) : i.status === "Concept" ? (
+          "—"
+        ) : (
+          <StatusDot label="Nog boeken" tone="warning" />
+        ),
+      sortValue: (i) => (i.bookedInExactAt ? 2 : i.status === "Concept" ? 0 : 1),
+    },
+  ];
 
-  const overdueInvoices = invoices.filter(
-    (invoice) => invoice.status === "Vervallen",
-  );
-
-  const paidInvoices = invoices.filter(
-    (invoice) => invoice.status === "Betaald",
-  );
+  function exportCsv() {
+    downloadCsv(
+      "stitch-facturen.csv",
+      [
+        "Factuurnummer",
+        "Factuurdatum",
+        "Vervaldatum",
+        "Verkooporder",
+        "Klantnummer",
+        "Klant",
+        "Bedrag excl. btw",
+        "Btw",
+        "Totaal",
+        "Openstaand",
+        "Status",
+      ],
+      filtered.map((i) => [
+        i.invoiceNumber,
+        formatListDate(i.invoiceDate),
+        formatListDate(i.dueDate),
+        i.salesOrderNumber,
+        i.customerNumber,
+        i.customerName,
+        formatAmount(i.subtotal),
+        formatAmount(i.vatAmount),
+        formatAmount(i.total),
+        formatAmount(getInvoiceOutstandingAmount(i)),
+        i.status,
+      ]),
+    );
+  }
 
   return (
     <div>
-      <PageHeader
-        eyebrow="Financieel"
+      <ListHeader
         title="Facturen"
-        description="Maak en verstuur verkoopfacturen vanuit Stitch. Boek ze daarna handmatig in Exact."
-        action={
-          <div className="button-group">
+        tabs={financeTabs("facturen")}
+        actions={
           <button
             type="button"
-            className="button button-secondary"
+            className={exactButton.outline}
             onClick={() => void exportForExact()}
           >
             Exporteren voor Exact
           </button>
-          <Link
-            href="/facturen/nieuw"
-            className="button button-primary"
-          >
-            <span className="button-plus">+</span>
-            Nieuwe factuur
-          </Link>
-          </div>
         }
+        primaryAction={{ label: "Nieuw", href: "/facturen/nieuw" }}
+        menu={[{ label: "Exporteren naar CSV", onClick: exportCsv }]}
       />
 
-      <section className="article-summary-grid">
-        <article className="metric-card">
-          <div className="metric-label">
-            Openstaand
-          </div>
-
-          <div className="metric-value">
-            {formatCurrency(totalOutstanding)}
-          </div>
-
-          <div className="metric-detail">
-            nog te ontvangen
-          </div>
-        </article>
-
-        <article className="metric-card">
-          <div className="metric-label">
-            Vervallen facturen
-          </div>
-
-          <div className="metric-value">
-            {overdueInvoices.length}
-          </div>
-
-          <div className="metric-detail">
-            betaaltermijn verstreken
-          </div>
-        </article>
-
-        <article className="metric-card">
-          <div className="metric-label">
-            Betaalde facturen
-          </div>
-
-          <div className="metric-value">
-            {paidInvoices.length}
-          </div>
-
-          <div className="metric-detail">
-            volledig voldaan
-          </div>
-        </article>
-      </section>
-
-      <section className="content-card">
-        <div className="content-card-toolbar article-toolbar">
-          <div className="table-search">
-            <span>⌕</span>
-
-            <input
-              type="search"
-              value={search}
-              onChange={(event) =>
-                setSearch(event.target.value)
-              }
-              placeholder="Zoek op factuur, order of klant..."
-            />
-          </div>
-
-          <div className="article-filters">
-            <select
-              className="article-filter-select"
-              value={status}
-              onChange={(event) =>
-                setStatus(event.target.value)
-              }
-            >
-              <option>Alle statussen</option>
-              <option>Concept</option>
-              <option>Definitief</option>
-              <option>Verzonden</option>
-              <option>Deels betaald</option>
-              <option>Betaald</option>
-              <option>Vervallen</option>
-              <option>Gecrediteerd</option>
-            </select>
-            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
-              <input
-                type="checkbox"
-                checked={onlyNotInExact}
-                onChange={(event) => setOnlyNotInExact(event.target.checked)}
+      <ListCard>
+        <FilterBar
+          search={f.search}
+          onSearchChange={(value) => filters.update("search", value)}
+          searchPlaceholder="Factuur, order of klant"
+          onApply={filters.apply}
+          onReset={filters.reset}
+        >
+          <FilterColumn>
+            <FilterField label="Factuurdatum">
+              <FilterDateRange
+                value={f.invoiceDate}
+                onChange={(value) => filters.update("invoiceDate", value)}
               />
-              Nog niet in Exact ({notInExact.length})
-            </label>
-          </div>
-        </div>
+            </FilterField>
+            <FilterField label="Vervaldatum">
+              <FilterDateRange
+                value={f.dueDate}
+                onChange={(value) => filters.update("dueDate", value)}
+              />
+            </FilterField>
+            <FilterField label="Factuurstatus">
+              <FilterChecks
+                options={STATUSES}
+                value={f.statuses}
+                onChange={(value) => filters.update("statuses", value)}
+              />
+            </FilterField>
+            <FilterField label="Betaling">
+              <FilterChecks
+                options={["Alleen openstaand"]}
+                value={f.openOnly}
+                onChange={(value) => filters.update("openOnly", value)}
+              />
+            </FilterField>
+            <FilterField label="Exact">
+              <FilterCheck
+                label={`Nog niet in Exact (${notInExactCount})`}
+                checked={f.notInExact}
+                onChange={(value) => filters.update("notInExact", value)}
+              />
+            </FilterField>
+          </FilterColumn>
+          <FilterColumn>
+            <FilterField label="Klant">
+              <FilterLookup
+                value={f.customer}
+                onValueChange={(value) => filters.update("customer", value)}
+                options={options.customer}
+              />
+            </FilterField>
+            <FilterField label="Factuurnummer">
+              <FilterLookup
+                value={f.invoiceNumber}
+                onValueChange={(value) => filters.update("invoiceNumber", value)}
+                options={options.invoiceNumber}
+              />
+            </FilterField>
+            <FilterField label="Verkooporder">
+              <FilterLookup
+                value={f.salesOrder}
+                onValueChange={(value) => filters.update("salesOrder", value)}
+                options={options.salesOrder}
+              />
+            </FilterField>
+            <FilterField label="Plaats">
+              <FilterLookup
+                value={f.city}
+                onValueChange={(value) => filters.update("city", value)}
+                options={options.city}
+              />
+            </FilterField>
+          </FilterColumn>
+        </FilterBar>
 
-        <div className="table-wrapper">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Factuurnummer</th>
-                <th>Klant</th>
-                <th>Verkooporder</th>
-                <th>Factuurdatum</th>
-                <th>Vervaldatum</th>
-                <th className="table-number">
-                  Totaal
-                </th>
-                <th className="table-number">
-                  Openstaand
-                </th>
-                <th>Status</th>
-                <th>Exact</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {filteredInvoices.map((invoice) => (
-                <tr key={invoice.id}>
-                  <td>
-                    <Link
-                      href={`/facturen/${invoice.id}`}
-                      className="table-link"
-                    >
-                      {invoice.invoiceNumber}
-                    </Link>
-                  </td>
-
-                  <td className="table-primary">
-                    {invoice.customerName}
-                  </td>
-
-                  <td>{invoice.salesOrderNumber}</td>
-
-                  <td>
-                    {formatDate(invoice.invoiceDate)}
-                  </td>
-
-                  <td>
-                    {formatDate(invoice.dueDate)}
-                  </td>
-
-                  <td className="table-number table-primary">
-                    {formatCurrency(invoice.total)}
-                  </td>
-
-                  <td className="table-number">
-                    {formatCurrency(
-                      getInvoiceOutstandingAmount(
-                        invoice,
-                      ),
-                    )}
-                  </td>
-
-                  <td>
-                    <StatusBadge
-                      label={invoice.status}
-                      tone={getTone(invoice.status)}
-                    />
-                  </td>
-
-                  <td>
-                    {invoice.bookedInExactAt
-                      ? "✓ Geboekt"
-                      : invoice.status === "Concept"
-                        ? "—"
-                        : "Nog boeken"}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        {filteredInvoices.length === 0 && (
-          <div className="article-empty-state">
-            <h2>Geen facturen gevonden</h2>
-
-            <p>
-              Maak een factuur via het dashboard (Klaar om te
-              factureren) of vanuit een verkooporder.
-            </p>
-          </div>
-        )}
-      </section>
+        <DataList
+          rows={filtered}
+          columns={columns}
+          getRowKey={(i) => i.id}
+          onRowClick={(i) => router.push(`/facturen/${i.id}`)}
+          defaultSort={{ key: "invoiceDate", direction: "desc" }}
+          emptyMessage={
+            loading
+              ? "Facturen laden..."
+              : "Geen facturen gevonden. Maak een factuur via het dashboard (Klaar om te factureren) of vanuit een verkooporder."
+          }
+          footerLeft={
+            <>
+              <ListLinkButton href="/debiteuren">Debiteuren</ListLinkButton>
+              <ListLinkButton href="/creditfacturen">Creditfacturen</ListLinkButton>
+            </>
+          }
+        />
+      </ListCard>
     </div>
   );
 }

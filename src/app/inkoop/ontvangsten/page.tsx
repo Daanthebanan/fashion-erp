@@ -1,14 +1,29 @@
 "use client";
 
-import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
 import {
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
-import { PageHeader } from "@/components/ui/page-header";
-import styles from "./receipts.module.css";
-
+  DataList,
+  DetailLink,
+  FilterBar,
+  FilterColumn,
+  FilterDateRange,
+  FilterField,
+  FilterLookup,
+  ListCard,
+  ListHeader,
+  ListLinkButton,
+  downloadCsv,
+  formatListDate,
+  inDateRange,
+  matchesWords,
+  sumBy,
+  uniqueOptions,
+  useAppliedFilters,
+  type DateRangeValue,
+  type ListColumn,
+} from "@/components/ui/exact-list";
+import { purchaseTabs } from "@/components/ui/exact-list/tabs";
 
 type PurchaseReceipt = {
   id: string;
@@ -18,154 +33,217 @@ type PurchaseReceipt = {
   receiptDate: string;
   packingSlipNumber: string;
   receivedBy: string;
-  lines: Array<{
-    quantity: number;
-  }>;
+  lines: Array<{ quantity: number }>;
 };
 
-function date(value: string) {
-  return value
-    ? new Intl.DateTimeFormat("nl-NL").format(
-        new Date(`${value}T12:00:00`),
-      )
-    : "—";
+function pieces(receipt: PurchaseReceipt) {
+  return receipt.lines.reduce((total, line) => total + line.quantity, 0);
 }
 
+const EMPTY_RANGE: DateRangeValue = { from: "", to: "" };
+const DEFAULT_FILTERS = {
+  search: "",
+  supplier: "",
+  purchaseOrder: "",
+  packingSlip: "",
+  receiptDate: EMPTY_RANGE,
+};
+
 export default function PurchaseReceiptsPage() {
-  const [receipts, setReceipts] = useState<
-    PurchaseReceipt[]
-  >([]);
-  const [search, setSearch] = useState("");
+  const router = useRouter();
+  const [receipts, setReceipts] = useState<PurchaseReceipt[]>([]);
+  const [loading, setLoading] = useState(true);
+  const filters = useAppliedFilters(DEFAULT_FILTERS);
+  const f = filters.draft;
 
   useEffect(() => {
     async function loadReceipts() {
-      const response =
-        await fetch(
-          "/api/purchase-receipts",
-        );
-
-      const data =
-        await response.json();
-
-      setReceipts(
-        Array.isArray(data)
-          ? data
-          : [],
-      );
+      const response = await fetch("/api/purchase-receipts");
+      const data = await response.json();
+      setReceipts(Array.isArray(data) ? data : []);
     }
-
-    loadReceipts();
+    void loadReceipts().finally(() => setLoading(false));
   }, []);
 
-  const filtered = useMemo(() => {
-    const query = search.trim().toLowerCase();
+  const options = useMemo(
+    () => ({
+      supplier: uniqueOptions(receipts.map((r) => ({ value: r.supplierName }))),
+      purchaseOrder: uniqueOptions(
+        receipts.map((r) => r.purchaseOrderNumber && { value: r.purchaseOrderNumber, detail: r.supplierName }),
+      ),
+      packingSlip: uniqueOptions(
+        receipts.map((r) => r.packingSlipNumber && { value: r.packingSlipNumber }),
+      ),
+    }),
+    [receipts],
+  );
 
-    return receipts.filter(
-      (receipt) =>
-        !query ||
-        [
-          receipt.receiptNumber,
-          receipt.purchaseOrderNumber,
-          receipt.supplierName,
-          receipt.packingSlipNumber,
-          receipt.receivedBy,
-        ]
-          .join(" ")
-          .toLowerCase()
-          .includes(query),
-    );
-  }, [receipts, search]);
+  const filtered = useMemo(() => {
+    const a = filters.applied;
+    return receipts.filter((r) => {
+      if (
+        a.search &&
+        !matchesWords(
+          `${r.receiptNumber} ${r.purchaseOrderNumber} ${r.supplierName} ${r.packingSlipNumber} ${r.receivedBy}`,
+          a.search,
+        )
+      ) {
+        return false;
+      }
+      if (a.supplier && !matchesWords(r.supplierName, a.supplier)) return false;
+      if (a.purchaseOrder && !matchesWords(r.purchaseOrderNumber ?? "", a.purchaseOrder)) return false;
+      if (a.packingSlip && !matchesWords(r.packingSlipNumber ?? "", a.packingSlip)) return false;
+      if (!inDateRange(r.receiptDate, a.receiptDate)) return false;
+      return true;
+    });
+  }, [receipts, filters.applied]);
+
+  const columns: ListColumn<PurchaseReceipt>[] = [
+    {
+      key: "number",
+      header: "Ontvangst",
+      render: (r) => r.receiptNumber,
+      sortValue: (r) => r.receiptNumber,
+    },
+    {
+      key: "details",
+      header: "Details",
+      align: "center",
+      narrow: true,
+      render: (r) => <DetailLink href={`/inkoop/ontvangsten/${r.id}`} />,
+    },
+    {
+      key: "date",
+      header: "Datum",
+      render: (r) => formatListDate(r.receiptDate),
+      sortValue: (r) => r.receiptDate,
+    },
+    {
+      key: "purchaseOrder",
+      header: "Inkooporder",
+      render: (r) => r.purchaseOrderNumber,
+      sortValue: (r) => r.purchaseOrderNumber,
+    },
+    {
+      key: "supplier",
+      header: "Leverancier",
+      render: (r) => r.supplierName,
+      sortValue: (r) => r.supplierName,
+    },
+    {
+      key: "packingSlip",
+      header: "Pakbon",
+      render: (r) => r.packingSlipNumber || "—",
+      sortValue: (r) => r.packingSlipNumber,
+    },
+    {
+      key: "receivedBy",
+      header: "Ontvangen door",
+      render: (r) => r.receivedBy || "—",
+      sortValue: (r) => r.receivedBy,
+    },
+    {
+      key: "lines",
+      header: "Regels",
+      align: "right",
+      render: (r) => r.lines.length,
+      sortValue: (r) => r.lines.length,
+      total: (rows) => sumBy(rows, (r) => r.lines.length),
+    },
+    {
+      key: "pieces",
+      header: "Stuks",
+      align: "right",
+      render: pieces,
+      sortValue: pieces,
+      total: (rows) => sumBy(rows, pieces),
+    },
+  ];
 
   return (
     <div>
-      <PageHeader
-        eyebrow="Inkoop"
+      <ListHeader
         title="Ontvangsten"
-        description="Bekijk alle geboekte ontvangsten vanuit inkooporders."
+        tabs={purchaseTabs("ontvangsten")}
+        primaryAction={{ label: "Ontvangst boeken", href: "/ontvangsten" }}
+        menu={[
+          {
+            label: "Exporteren naar CSV",
+            onClick: () =>
+              downloadCsv(
+                "stitch-ontvangsten.csv",
+                ["Ontvangst", "Datum", "Inkooporder", "Leverancier", "Pakbon", "Ontvangen door", "Regels", "Stuks"],
+                filtered.map((r) => [
+                  r.receiptNumber,
+                  formatListDate(r.receiptDate),
+                  r.purchaseOrderNumber,
+                  r.supplierName,
+                  r.packingSlipNumber,
+                  r.receivedBy,
+                  r.lines.length,
+                  pieces(r),
+                ]),
+              ),
+          },
+        ]}
       />
 
-      <section className="content-card">
-        <div className="content-card-toolbar">
-          <div className="table-search">
-            <span>⌕</span>
-            <input
-              type="search"
-              value={search}
-              onChange={(event) =>
-                setSearch(event.target.value)
-              }
-              placeholder="Zoek ontvangst, inkooporder of leverancier..."
-            />
-          </div>
+      <ListCard>
+        <FilterBar
+          search={f.search}
+          onSearchChange={(value) => filters.update("search", value)}
+          searchPlaceholder="Ontvangst, inkooporder of leverancier"
+          onApply={filters.apply}
+          onReset={filters.reset}
+        >
+          <FilterColumn>
+            <FilterField label="Ontvangstdatum">
+              <FilterDateRange
+                value={f.receiptDate}
+                onChange={(value) => filters.update("receiptDate", value)}
+              />
+            </FilterField>
+            <FilterField label="Pakbon">
+              <FilterLookup
+                value={f.packingSlip}
+                onValueChange={(value) => filters.update("packingSlip", value)}
+                options={options.packingSlip}
+              />
+            </FilterField>
+          </FilterColumn>
+          <FilterColumn>
+            <FilterField label="Leverancier">
+              <FilterLookup
+                value={f.supplier}
+                onValueChange={(value) => filters.update("supplier", value)}
+                options={options.supplier}
+              />
+            </FilterField>
+            <FilterField label="Inkooporder">
+              <FilterLookup
+                value={f.purchaseOrder}
+                onValueChange={(value) => filters.update("purchaseOrder", value)}
+                options={options.purchaseOrder}
+              />
+            </FilterField>
+          </FilterColumn>
+        </FilterBar>
 
-          <div className={styles.count}>
-            {filtered.length} ontvangsten
-          </div>
-        </div>
-
-        <div className="table-wrapper">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Ontvangst</th>
-                <th>Inkooporder</th>
-                <th>Leverancier</th>
-                <th>Datum</th>
-                <th>Pakbon</th>
-                <th>Ontvangen door</th>
-                <th className="table-number">
-                  Regels
-                </th>
-                <th className="table-number">
-                  Stuks
-                </th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {filtered.map((receipt) => (
-                <tr key={receipt.id}>
-                  <td className="table-primary">
-                    <Link href={`/inkoop/ontvangsten/${receipt.id}`}>
-                      {receipt.receiptNumber}
-                    </Link>
-                  </td>
-                  <td>
-                    {receipt.purchaseOrderNumber}
-                  </td>
-                  <td>{receipt.supplierName}</td>
-                  <td>
-                    {date(receipt.receiptDate)}
-                  </td>
-                  <td>
-                    {receipt.packingSlipNumber ||
-                      "—"}
-                  </td>
-                  <td>
-                    {receipt.receivedBy || "—"}
-                  </td>
-                  <td className="table-number">
-                    {receipt.lines.length}
-                  </td>
-                  <td className="table-number">
-                    {receipt.lines.reduce(
-                      (total, line) =>
-                        total + line.quantity,
-                      0,
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        {filtered.length === 0 && (
-          <div className={styles.empty}>
-            Nog geen ontvangsten geboekt.
-          </div>
-        )}
-      </section>
+        <DataList
+          rows={filtered}
+          columns={columns}
+          getRowKey={(r) => r.id}
+          onRowClick={(r) => router.push(`/inkoop/ontvangsten/${r.id}`)}
+          defaultSort={{ key: "date", direction: "desc" }}
+          emptyMessage={loading ? "Ontvangsten laden..." : "Nog geen ontvangsten geboekt."}
+          footerLeft={
+            <>
+              <ListLinkButton href="/inkoop">Inkooporders</ListLinkButton>
+              <ListLinkButton href="/warehouse/put-away">Put-away</ListLinkButton>
+            </>
+          }
+        />
+      </ListCard>
     </div>
   );
 }

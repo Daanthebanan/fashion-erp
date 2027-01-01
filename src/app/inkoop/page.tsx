@@ -1,22 +1,42 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { PageHeader } from "@/components/ui/page-header";
-import { StatusBadge } from "@/components/ui/status-badge";
-import { fetchSuppliers, type Supplier } from "@/lib/suppliers";
 import {
-  filterPurchaseOrders,
+  DataList,
+  DetailLink,
+  FilterBar,
+  FilterCheck,
+  FilterChecks,
+  FilterColumn,
+  FilterDateRange,
+  FilterField,
+  FilterLookup,
+  ListCard,
+  ListHeader,
+  ListLinkButton,
+  StatusDot,
+  downloadCsv,
+  formatAmount,
+  formatListDate,
+  inDateRange,
+  matchesWords,
+  sumBy,
+  uniqueOptions,
+  useAppliedFilters,
+  type DateRangeValue,
+  type ListColumn,
+  type StatusTone,
+} from "@/components/ui/exact-list";
+import { purchaseTabs } from "@/components/ui/exact-list/tabs";
+import {
   getPurchaseOrderTotals,
   isPurchaseOrderOverdue,
   type PurchaseOrder,
   type PurchaseOrderStatus,
 } from "@/lib/purchasing";
-import styles from "./purchase-orders.module.css";
 
-const statuses: Array<PurchaseOrderStatus | "Alle statussen"> = [
-  "Alle statussen",
+const STATUSES: PurchaseOrderStatus[] = [
   "Concept",
   "Besteld",
   "Deels ontvangen",
@@ -24,133 +44,351 @@ const statuses: Array<PurchaseOrderStatus | "Alle statussen"> = [
   "Geannuleerd",
 ];
 
-function tone(status: PurchaseOrderStatus) {
-  if (status === "Ontvangen") return "success" as const;
-  if (status === "Deels ontvangen") return "warning" as const;
-  if (status === "Besteld") return "info" as const;
-  if (status === "Geannuleerd") return "danger" as const;
-  return "neutral" as const;
+function tone(status: PurchaseOrderStatus): StatusTone {
+  if (status === "Ontvangen") return "success";
+  if (status === "Deels ontvangen") return "warning";
+  if (status === "Besteld") return "info";
+  if (status === "Geannuleerd") return "danger";
+  return "neutral";
 }
 
-function money(value: number) {
-  return new Intl.NumberFormat("nl-NL", { style: "currency", currency: "EUR" }).format(value);
-}
+const EMPTY_RANGE: DateRangeValue = { from: "", to: "" };
 
-function date(value: string) {
-  return value ? new Intl.DateTimeFormat("nl-NL").format(new Date(`${value}T12:00:00`)) : "—";
-}
+const DEFAULT_FILTERS = {
+  search: "",
+  supplier: "",
+  orderNumber: "",
+  collection: "",
+  article: "",
+  orderDate: EMPTY_RANGE,
+  deliveryDate: EMPTY_RANGE,
+  statuses: STATUSES,
+  overdueOnly: false,
+};
 
 export default function PurchasingPage() {
   const router = useRouter();
   const [orders, setOrders] = useState<PurchaseOrder[]>([]);
-  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
-  const [search, setSearch] = useState("");
-  const [status, setStatus] = useState<PurchaseOrderStatus | "Alle statussen">("Alle statussen");
-  const [supplierId, setSupplierId] = useState("");
-  const [overdueOnly, setOverdueOnly] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const filters = useAppliedFilters(DEFAULT_FILTERS);
+  const f = filters.draft;
 
   useEffect(() => {
     async function loadOrders() {
-      const response =
-        await fetch("/api/purchase-orders");
-
-      const contentType =
-        response.headers.get(
-          "content-type",
-        ) || "";
-
+      const response = await fetch("/api/purchase-orders");
+      const contentType = response.headers.get("content-type") || "";
       if (!contentType.includes("application/json")) {
-        throw new Error(
-          "Sessie verlopen. Log opnieuw in.",
-        );
+        throw new Error("Sessie verlopen. Log opnieuw in.");
       }
-
-      const data =
-        await response.json();
-
+      const data = await response.json();
       if (!response.ok) {
-        throw new Error(
-          data.error ||
-            "Inkooporders ophalen mislukt.",
-        );
+        throw new Error(data.error || "Inkooporders ophalen mislukt.");
       }
-
       if (Array.isArray(data)) {
         setOrders(
-          data.map((order) => ({
-            ...order,
-            lines: order.lines ?? [],
-          })),
+          data.map((order) => ({ ...order, lines: order.lines ?? [] })),
         );
       }
     }
 
-    loadOrders();
-
-    // Echte leveranciers (zelfde id's als op de inkooporders), niet de
-    // stamgegevenslijst met demo-namen.
-    fetchSuppliers()
-      .then(setSuppliers)
-      .catch(() => setSuppliers([]));
+    loadOrders()
+      .catch((caught) =>
+        setError(caught instanceof Error ? caught.message : String(caught)),
+      )
+      .finally(() => setLoading(false));
   }, []);
 
-  const filtered = useMemo(
-    () => filterPurchaseOrders(orders, { search, status, supplierId, overdueOnly }),
-    [orders, search, status, supplierId, overdueOnly],
+  const options = useMemo(
+    () => ({
+      supplier: uniqueOptions(orders.map((o) => ({ value: o.supplierName }))),
+      orderNumber: uniqueOptions(
+        orders.map((o) => ({ value: o.orderNumber, detail: o.supplierName })),
+      ),
+      collection: uniqueOptions(
+        orders.map((o) => o.collectionCode && { value: o.collectionCode }),
+      ),
+      article: uniqueOptions(
+        orders.flatMap((o) =>
+          o.lines.map((line) => ({
+            value: line.productCode,
+            label: line.productName,
+            detail: line.productCode,
+          })),
+        ),
+      ),
+    }),
+    [orders],
   );
 
-  const open = orders.filter((order) => !["Ontvangen", "Geannuleerd"].includes(order.status));
-  const overdue = open.filter(isPurchaseOrderOverdue);
-  const openValue = open.reduce((sum, order) => sum + getPurchaseOrderTotals(order).subtotal, 0);
-  const incoming = open.reduce((sum, order) => sum + getPurchaseOrderTotals(order).remainingQuantity, 0);
+  const filtered = useMemo(() => {
+    const a = filters.applied;
+    return orders.filter((order) => {
+      if (
+        a.search &&
+        !matchesWords(
+          `${order.orderNumber} ${order.supplierName} ${order.collectionCode} ${order.supplierReference ?? ""}`,
+          a.search,
+        )
+      ) {
+        return false;
+      }
+      if (a.supplier && !matchesWords(order.supplierName, a.supplier)) return false;
+      if (a.orderNumber && !matchesWords(order.orderNumber, a.orderNumber)) return false;
+      if (a.collection && !matchesWords(order.collectionCode ?? "", a.collection)) {
+        return false;
+      }
+      if (
+        a.article &&
+        !order.lines.some((line) =>
+          matchesWords(`${line.productCode} ${line.productName}`, a.article),
+        )
+      ) {
+        return false;
+      }
+      if (!inDateRange(order.orderDate, a.orderDate)) return false;
+      if (!inDateRange(order.expectedDeliveryDate, a.deliveryDate)) return false;
+      if (!a.statuses.includes(order.status)) return false;
+      if (a.overdueOnly && !isPurchaseOrderOverdue(order)) return false;
+      return true;
+    });
+  }, [orders, filters.applied]);
+
+  const columns: ListColumn<PurchaseOrder>[] = [
+    {
+      key: "orderNumber",
+      header: "Ordernummer",
+      render: (o) => o.orderNumber,
+      sortValue: (o) => o.orderNumber,
+    },
+    {
+      key: "details",
+      header: "Details",
+      align: "center",
+      narrow: true,
+      render: (o) => <DetailLink href={`/inkoop/${o.id}`} />,
+    },
+    {
+      key: "orderDate",
+      header: "Orderdatum",
+      render: (o) => formatListDate(o.orderDate),
+      sortValue: (o) => o.orderDate,
+    },
+    {
+      key: "deliveryDate",
+      header: "Leverdatum",
+      render: (o) =>
+        isPurchaseOrderOverdue(o) ? (
+          <span style={{ color: "var(--danger)" }} title="Te laat">
+            {formatListDate(o.expectedDeliveryDate)}
+          </span>
+        ) : (
+          formatListDate(o.expectedDeliveryDate)
+        ),
+      sortValue: (o) => o.expectedDeliveryDate,
+    },
+    {
+      key: "reference",
+      header: "Uw ref.",
+      render: (o) => o.supplierReference,
+      sortValue: (o) => o.supplierReference,
+    },
+    {
+      key: "supplier",
+      header: "Leverancier",
+      render: (o) => o.supplierName,
+      sortValue: (o) => o.supplierName,
+    },
+    {
+      key: "collection",
+      header: "Collectie",
+      render: (o) => o.collectionCode,
+      sortValue: (o) => o.collectionCode,
+    },
+    {
+      key: "ordered",
+      header: "Besteld",
+      align: "right",
+      render: (o) => getPurchaseOrderTotals(o).orderedQuantity,
+      sortValue: (o) => getPurchaseOrderTotals(o).orderedQuantity,
+      total: (rows) => sumBy(rows, (o) => getPurchaseOrderTotals(o).orderedQuantity),
+    },
+    {
+      key: "received",
+      header: "Ontvangen",
+      align: "right",
+      render: (o) => getPurchaseOrderTotals(o).receivedQuantity,
+      sortValue: (o) => getPurchaseOrderTotals(o).receivedQuantity,
+      total: (rows) => sumBy(rows, (o) => getPurchaseOrderTotals(o).receivedQuantity),
+    },
+    {
+      key: "remaining",
+      header: "Open",
+      align: "right",
+      render: (o) => getPurchaseOrderTotals(o).remainingQuantity,
+      sortValue: (o) => getPurchaseOrderTotals(o).remainingQuantity,
+      total: (rows) => sumBy(rows, (o) => getPurchaseOrderTotals(o).remainingQuantity),
+    },
+    {
+      key: "value",
+      header: "Orderbedrag (EUR)",
+      align: "right",
+      render: (o) => formatAmount(getPurchaseOrderTotals(o).subtotal),
+      sortValue: (o) => getPurchaseOrderTotals(o).subtotal,
+      total: (rows) =>
+        formatAmount(sumBy(rows, (o) => getPurchaseOrderTotals(o).subtotal)),
+    },
+    {
+      key: "status",
+      header: "Orderstatus",
+      render: (o) => <StatusDot label={o.status} tone={tone(o.status)} />,
+      sortValue: (o) => STATUSES.indexOf(o.status),
+    },
+    {
+      key: "receipt",
+      header: "Ontvangststatus",
+      render: (o) => {
+        const p = getPurchaseOrderTotals(o).receiptProgress;
+        return (
+          <StatusDot
+            label={p >= 100 ? "Volledig" : p > 0 ? `Gedeeltelijk (${p}%)` : "Open"}
+            tone={p >= 100 ? "success" : p > 0 ? "warning" : "neutral"}
+          />
+        );
+      },
+      sortValue: (o) => getPurchaseOrderTotals(o).receiptProgress,
+    },
+  ];
+
+  function exportCsv() {
+    downloadCsv(
+      "stitch-inkooporders.csv",
+      [
+        "Ordernummer",
+        "Orderdatum",
+        "Leverdatum",
+        "Referentie",
+        "Leverancier",
+        "Collectie",
+        "Besteld",
+        "Ontvangen",
+        "Open",
+        "Orderbedrag",
+        "Status",
+      ],
+      filtered.map((o) => {
+        const t = getPurchaseOrderTotals(o);
+        return [
+          o.orderNumber,
+          formatListDate(o.orderDate),
+          formatListDate(o.expectedDeliveryDate),
+          o.supplierReference,
+          o.supplierName,
+          o.collectionCode,
+          t.orderedQuantity,
+          t.receivedQuantity,
+          t.remainingQuantity,
+          formatAmount(t.subtotal),
+          o.status,
+        ];
+      }),
+    );
+  }
 
   return (
     <div>
-      <PageHeader
-        eyebrow="Procurement"
+      <ListHeader
         title="Inkooporders"
-        description="Plan bestellingen, bewaak leverdata en verwerk goederenontvangsten."
-        action={<div className="button-group"><Link href="/inkoop/totaal" className="button button-secondary">Totaaloverzicht</Link><Link href="/inkoop/nieuw" className="button button-primary"><span className="button-plus">+</span>Nieuwe inkooporder</Link></div>}
+        tabs={purchaseTabs("lijst")}
+        primaryAction={{ label: "Nieuw", href: "/inkoop/nieuw" }}
+        menu={[{ label: "Exporteren naar CSV", onClick: exportCsv }]}
       />
 
-      <section className="article-summary-grid">
-        <article className="metric-card"><div className="metric-label">Openstaande orders</div><div className="metric-value">{open.length}</div><div className="metric-detail">{overdue.length} te laat</div></article>
-        <article className="metric-card"><div className="metric-label">Nog te ontvangen</div><div className="metric-value">{incoming}</div><div className="metric-detail">stuks over alle orders</div></article>
-        <article className="metric-card"><div className="metric-label">Openstaande inkoopwaarde</div><div className="metric-value">{money(openValue)}</div><div className="metric-detail">exclusief btw</div></article>
-        <article className="metric-card"><div className="metric-label">Leverbetrouwbaarheid</div><div className="metric-value">{open.length ? Math.max(0, Math.round(((open.length - overdue.length) / open.length) * 100)) : 100}%</div><div className="metric-detail">op basis van leverdatum</div></article>
-      </section>
+      <ListCard>
+        <FilterBar
+          search={f.search}
+          onSearchChange={(value) => filters.update("search", value)}
+          searchPlaceholder="Order, leverancier, collectie of referentie"
+          onApply={filters.apply}
+          onReset={filters.reset}
+        >
+          <FilterColumn>
+            <FilterField label="Orderdatum">
+              <FilterDateRange
+                value={f.orderDate}
+                onChange={(value) => filters.update("orderDate", value)}
+              />
+            </FilterField>
+            <FilterField label="Leverdatum">
+              <FilterDateRange
+                value={f.deliveryDate}
+                onChange={(value) => filters.update("deliveryDate", value)}
+              />
+            </FilterField>
+            <FilterField label="Orderstatus">
+              <FilterChecks
+                options={STATUSES}
+                value={f.statuses}
+                onChange={(value) => filters.update("statuses", value)}
+              />
+            </FilterField>
+            <FilterField label="Levering">
+              <FilterCheck
+                label="Alleen te laat"
+                checked={f.overdueOnly}
+                onChange={(value) => filters.update("overdueOnly", value)}
+              />
+            </FilterField>
+          </FilterColumn>
+          <FilterColumn>
+            <FilterField label="Leverancier">
+              <FilterLookup
+                value={f.supplier}
+                onValueChange={(value) => filters.update("supplier", value)}
+                options={options.supplier}
+              />
+            </FilterField>
+            <FilterField label="Ordernummer">
+              <FilterLookup
+                value={f.orderNumber}
+                onValueChange={(value) => filters.update("orderNumber", value)}
+                options={options.orderNumber}
+              />
+            </FilterField>
+            <FilterField label="Collectie">
+              <FilterLookup
+                value={f.collection}
+                onValueChange={(value) => filters.update("collection", value)}
+                options={options.collection}
+              />
+            </FilterField>
+            <FilterField label="Artikel">
+              <FilterLookup
+                value={f.article}
+                onValueChange={(value) => filters.update("article", value)}
+                options={options.article}
+              />
+            </FilterField>
+          </FilterColumn>
+        </FilterBar>
 
-      <section className="content-card">
-        <div className="content-card-toolbar">
-          <div className="table-search"><span>⌕</span><input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Zoek op order, leverancier, collectie of referentie..." /></div>
-          <div className={styles.filterRow}>
-            <select className={styles.select} value={status} onChange={(e) => setStatus(e.target.value as PurchaseOrderStatus | "Alle statussen")}>{statuses.map((item) => <option key={item}>{item}</option>)}</select>
-            <select className={styles.select} value={supplierId} onChange={(e) => setSupplierId(e.target.value)}><option value="">Alle leveranciers</option>{suppliers.map((item) => <option key={item.id} value={item.id}>{item.companyName}</option>)}</select>
-            <label className={styles.toggle}><input type="checkbox" checked={overdueOnly} onChange={(e) => setOverdueOnly(e.target.checked)} />Alleen te laat</label>
-          </div>
-          <div className={styles.toolbarRight}>{filtered.length} resultaten</div>
-        </div>
-
-        {filtered.length === 0 ? <div className={styles.empty}>Geen inkooporders gevonden met deze filters.</div> : (
-          <div className="table-wrapper"><table className="data-table"><thead><tr><th>Ordernummer</th><th>Leverancier</th><th>Collectie</th><th>Orderdatum</th><th>Leverdatum</th><th>Status</th><th>Voortgang</th><th className="table-number">Waarde</th></tr></thead><tbody>
-            {filtered.map((order) => { const totals = getPurchaseOrderTotals(order); const late = isPurchaseOrderOverdue(order); return (
-              <tr
-                key={order.id}
-                className={styles.clickableRow}
-                onClick={(event) => {
-                  if ((event.target as HTMLElement).closest("a")) return;
-                  router.push(`/inkoop/${order.id}`);
-                }}
-              >
-                <td><Link className={styles.rowLink} href={`/inkoop/${order.id}`}>{order.orderNumber}</Link><div className={styles.meta}>{"reference" in order ? ((order as PurchaseOrder & { reference?: string }).reference || "Geen referentie") : "Geen referentie"}</div></td>
-                <td className="table-primary">{order.supplierName}</td><td>{order.collectionCode}</td><td>{date(order.orderDate)}</td><td className={late ? styles.overdue : ""}>{date(order.expectedDeliveryDate)}{late && <div className={styles.meta}>Te laat</div>}</td>
-                <td><StatusBadge label={order.status} tone={tone(order.status)} /></td>
-                <td><div className={styles.progress}><div className={styles.progressTrack}><div className={styles.progressBar} style={{ width: `${totals.receiptProgress}%` }} /></div><span>{totals.receiptProgress}%</span></div><div className={styles.meta}>{totals.receivedQuantity}/{totals.orderedQuantity} ontvangen</div></td>
-                <td className="table-number table-primary">{money(totals.subtotal)}</td>
-              </tr> ); })}
-          </tbody></table></div>
-        )}
-      </section>
+        <DataList
+          rows={filtered}
+          columns={columns}
+          getRowKey={(o) => o.id}
+          onRowClick={(o) => router.push(`/inkoop/${o.id}`)}
+          defaultSort={{ key: "orderDate", direction: "desc" }}
+          emptyMessage={
+            error || (loading ? "Inkooporders laden..." : "Geen inkooporders gevonden.")
+          }
+          footerLeft={
+            <>
+              <ListLinkButton href="/inkoop/totaal">Totaaloverzicht</ListLinkButton>
+              <ListLinkButton href="/inkoop/ontvangsten">Ontvangsten</ListLinkButton>
+            </>
+          }
+        />
+      </ListCard>
     </div>
   );
 }

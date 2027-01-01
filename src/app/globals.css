@@ -1949,3 +1949,238 @@ body:has(.sidebar-collapsed) .app-main {
     grid-template-columns: 1fr;
   }
 }
+
+/* ==================================================================
+   Exact-stijl voor alle schermen (kop, kaarten, tabellen, knoppen,
+   statussen). Schermen die het gedeelde lijstonderdeel
+   (components/ui/exact-list) gebruiken hebben dit al; dit blok geeft
+   de overige schermen dezelfde uitstraling.
+   ================================================================== */
+
+/* Kop van het scherm */
+.page-header {
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.page-eyebrow {
+  margin-bottom: 2px;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.page-title {
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.page-description {
+  margin-top: 2px;
+  font-size: 12px;
+}
+
+/* Knoppen */
+.button {
+  min-height: 32px;
+  border-radius: 4px;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.button-primary,
+.button-primary:hover {
+  border: 1px solid var(--primary);
+  background: var(--primary);
+  box-shadow: none;
+  color: #fff;
+  font-weight: 600;
+}
+
+.button-primary:hover {
+  border-color: var(--primary-hover);
+  background: var(--primary-hover);
+}
+
+.button-secondary {
+  border: 1px solid var(--primary);
+  background: #fff;
+  color: var(--primary);
+}
+
+.button-secondary:hover {
+  background: var(--primary-light);
+  color: var(--primary);
+}
+
+.button-plus {
+  display: none;
+}
+
+/* Kaarten en tegels */
+.content-card,
+.metric-card {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  box-shadow: var(--shadow-card);
+}
+
+.metric-card {
+  min-height: 0;
+  padding: 10px 14px;
+}
+
+.metric-label {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.metric-value {
+  margin-top: 2px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.metric-detail {
+  font-size: 11px;
+}
+
+.article-summary-grid {
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.content-card-header {
+  min-height: 0;
+  padding: 10px 14px;
+}
+
+.content-card-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.content-card-description {
+  font-size: 11px;
+}
+
+.content-card-toolbar {
+  padding: 8px 10px;
+  background: #f2f3f5;
+  border-bottom: 1px solid var(--border-light);
+}
+
+/* Zoek- en invoervelden */
+.table-search {
+  height: 26px;
+  border: 1px solid #c9ced6;
+  border-radius: 2px;
+  background: #fff;
+}
+
+.table-search input,
+.app-content .content-card-toolbar input,
+.app-content .content-card-toolbar select,
+.app-content .toolbar input,
+.app-content .toolbar select {
+  height: 24px;
+  font-size: 12px;
+}
+
+.app-content .toolbar input,
+.app-content .toolbar select,
+.app-content .content-card-toolbar select {
+  border: 1px solid #c9ced6;
+  border-radius: 2px;
+  background-color: #fff;
+  padding: 0 8px;
+}
+
+/* Tabellen: compact, lichtgrijze kopregel */
+.data-table,
+:where(.app-content) table {
+  font-size: 12px;
+}
+
+.data-table th,
+:where(.app-content) table th {
+  height: 30px;
+  border-bottom: 1px solid var(--border);
+  background: #eef0f3;
+  padding: 0 10px;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.data-table td,
+:where(.app-content) table td {
+  height: 28px;
+  border-bottom: 1px solid var(--border-light);
+  padding: 3px 10px;
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+.data-table tbody tr:hover td,
+:where(.app-content) table tbody tr:hover td {
+  background: #f6f9fc;
+}
+
+.table-primary {
+  font-weight: 400;
+}
+
+.table-link {
+  font-weight: 400;
+}
+
+/* Statussen als bolletje met tekst */
+.status-badge {
+  display: inline-flex;
+  min-height: 0;
+  align-items: center;
+  gap: 6px;
+  border-radius: 0;
+  background: transparent !important;
+  padding: 0;
+  color: var(--text-primary) !important;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.3;
+}
+
+.status-badge::before {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: #8a929c;
+  content: "";
+}
+
+.status-success::before {
+  background: var(--success);
+}
+
+.status-warning::before {
+  background: #e0951f;
+}
+
+.status-danger::before {
+  background: var(--danger);
+}
+
+.status-info::before {
+  background: var(--info);
+}
+
+/* Dashboard en overige kaarten: titels zoals in de Exact-cockpit */
+.content-card-header .content-card-title {
+  font-size: 17px;
+  font-weight: 400;
+}

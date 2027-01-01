@@ -1,9 +1,38 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { useAccess } from "@/lib/access-client";
-import { PageHeader } from "@/components/ui/page-header";
-import { StatusBadge } from "@/components/ui/status-badge";
+import {
+  DataList,
+  DetailColumn,
+  DetailField,
+  DetailHeader,
+  DetailLink,
+  DetailNotice,
+  DetailSection,
+  DetailSections,
+  FilterBar,
+  FilterColumn,
+  FilterField,
+  FilterLookup,
+  FilterSelect,
+  ListCard,
+  ListHeader,
+  ListLinkButton,
+  StatusDot,
+  downloadCsv,
+  exactButton,
+  formatAmount,
+  formatListDate,
+  matchesWords,
+  sumBy,
+  uniqueOptions,
+  type ListColumn,
+} from "@/components/ui/exact-list";
+import { salesTabs } from "@/components/ui/exact-list/tabs";
+import { getSalesOrderTotals, loadSalesOrders, type SalesOrder } from "@/lib/sales";
 import { createMasterId } from "@/lib/master-data";
 import {
   deleteCustomerCloud,
@@ -337,21 +366,59 @@ export default function CustomersPage() {
     [customers, editingId],
   );
 
+  const [customerFilter, setCustomerFilter] = useState("");
+  const [cityFilter, setCityFilter] = useState("");
+  const [countryFilter, setCountryFilter] = useState("");
+  // Filters gelden pas na "Toepassen".
+  const [applied, setApplied] = useState({
+    search: "",
+    status: "Actief" as StatusFilter,
+    customer: "",
+    city: "",
+    country: "",
+  });
+
+  function applyFilters() {
+    setApplied({
+      search,
+      status: statusFilter,
+      customer: customerFilter,
+      city: cityFilter,
+      country: countryFilter,
+    });
+  }
+
+  function resetFilters() {
+    setSearch("");
+    setStatusFilter("Actief");
+    setCustomerFilter("");
+    setCityFilter("");
+    setCountryFilter("");
+    setApplied({ search: "", status: "Actief", customer: "", city: "", country: "" });
+  }
+
   const filteredCustomers = useMemo(() => {
-    const query = search.trim().toLowerCase();
+    const query = applied.search.trim();
 
     return customers
       .filter((customer) => {
-        if (statusFilter === "Alles") {
+        if (applied.status === "Alles") {
           return true;
         }
 
-        if (statusFilter === "Actief") {
+        if (applied.status === "Actief") {
           return customer.status === "Actief";
         }
 
         return customer.status === "Inactief";
       })
+      .filter(
+        (customer) =>
+          (!applied.customer ||
+            matchesWords(`${customer.companyName} ${customer.customerNumber}`, applied.customer)) &&
+          (!applied.city || matchesWords(customer.city ?? "", applied.city)) &&
+          (!applied.country || matchesWords(customer.country ?? "", applied.country)),
+      )
       .filter((customer) => {
         if (!query) {
           return true;
@@ -359,7 +426,7 @@ export default function CustomersPage() {
 
         const crm = asRecord(customer.crm);
 
-        return [
+        const haystack = [
           customer.customerNumber,
           customer.companyName,
           customer.contactPerson,
@@ -372,15 +439,14 @@ export default function CustomersPage() {
           asString(crm.street),
           asString(crm.houseNumber),
           asString(crm.postalCode),
-        ]
-          .join(" ")
-          .toLowerCase()
-          .includes(query);
+        ].join(" ");
+
+        return matchesWords(haystack, query);
       })
       .sort((a, b) =>
         a.companyName.localeCompare(b.companyName, "nl"),
       );
-  }, [customers, search, statusFilter]);
+  }, [customers, applied]);
 
   useEffect(() => {
     let active = true;
@@ -694,274 +760,379 @@ export default function CustomersPage() {
     }
   }
 
-  return (
-    <div>
-      <PageHeader
-        eyebrow="Relaties"
-        title="Klanten"
-        description="Beheer klanten, adressen, contactpersonen en financiële instellingen."
-        action={
-          <button
-            type="button"
-            className="button button-primary"
-            onClick={startCreate}
-          >
-            + Nieuwe klant
-          </button>
-        }
-      />
+  function customerAddress(customer: Customer) {
+    const crm = asRecord(customer.crm);
+    const street = asString(crm.street);
+    const number = [asString(crm.houseNumber), asString(crm.houseNumberAddition)]
+      .filter(Boolean)
+      .join("");
+    return {
+      address: [street, number].filter(Boolean).join(" "),
+      postalCode: asString(crm.postalCode),
+    };
+  }
 
-      {message && (
-        <div className={styles.success}>✓ {message}</div>
-      )}
+  const lookupOptions = {
+    customer: uniqueOptions(
+      customers.map((c) => ({ value: c.companyName, detail: c.customerNumber })),
+    ),
+    city: uniqueOptions(customers.map((c) => c.city && { value: c.city })),
+    country: uniqueOptions(customers.map((c) => c.country && { value: c.country })),
+  };
 
-      {error && (
-        <div className={styles.error}>! {error}</div>
-      )}
+  const columns: ListColumn<Customer>[] = [
+    {
+      key: "number",
+      header: "Code",
+      render: (c) => c.customerNumber,
+      sortValue: (c) => c.customerNumber,
+    },
+    {
+      key: "details",
+      header: "Details",
+      align: "center",
+      narrow: true,
+      render: (c) => <DetailLink onClick={() => startEdit(c)} />,
+    },
+    {
+      key: "name",
+      header: "Naam",
+      render: (c) => c.companyName,
+      sortValue: (c) => c.companyName,
+    },
+    {
+      key: "contact",
+      header: "Contactpersoon",
+      render: (c) => c.contactPerson || "—",
+      sortValue: (c) => c.contactPerson,
+    },
+    { key: "phone", header: "Telefoon", render: (c) => c.phone, sortValue: (c) => c.phone },
+    { key: "email", header: "E-mail", render: (c) => c.email, sortValue: (c) => c.email },
+    {
+      key: "address",
+      header: "Adres",
+      render: (c) => customerAddress(c).address,
+      sortValue: (c) => customerAddress(c).address,
+    },
+    {
+      key: "postalCode",
+      header: "Postcode",
+      render: (c) => customerAddress(c).postalCode,
+      sortValue: (c) => customerAddress(c).postalCode,
+    },
+    { key: "city", header: "Plaats", render: (c) => c.city, sortValue: (c) => c.city },
+    { key: "country", header: "Land", render: (c) => c.country, sortValue: (c) => c.country },
+    {
+      key: "paymentDays",
+      header: "Betaaltermijn",
+      align: "right",
+      render: (c) => `${c.paymentDays} dagen`,
+      sortValue: (c) => c.paymentDays,
+    },
+    {
+      key: "status",
+      header: "Status",
+      render: (c) => (
+        <StatusDot
+          label={c.status === "Actief" ? "Actief" : "Gearchiveerd"}
+          tone={c.status === "Actief" ? "success" : "neutral"}
+        />
+      ),
+      sortValue: (c) => c.status,
+    },
+  ];
 
-      {showForm && (
-        <section
-          className={`content-card ${styles.customerCard}`}
-        >
-          <div className={styles.customerHeader}>
-            <div>
-              <div className={styles.customerEyebrow}>
-                {editingCustomer?.customerNumber ||
-                  "Nieuwe relatie"}
-              </div>
-
-              <h2>{form.companyName || "Nieuwe klant"}</h2>
-
-              <p>
-                {editingCustomer
-                  ? `${editingCustomer.country} · ${editingCustomer.customerType}`
-                  : "Vul de klantgegevens in."}
-              </p>
-            </div>
-
-            <div className={styles.headerActions}>
-              {editingCustomer && (
-                <StatusBadge
-                  label={
-                    editingCustomer.status === "Actief"
-                      ? "Actief"
-                      : "Gearchiveerd"
-                  }
-                  tone={
-                    editingCustomer.status === "Actief"
-                      ? "success"
-                      : "neutral"
-                  }
-                />
+  if (showForm) {
+    return (
+      <div>
+        <DetailHeader
+          breadcrumb={[
+            { label: "Overzicht", href: "/" },
+            { label: "Klanten", onClick: resetForm },
+            { label: "Klant" },
+          ]}
+          title={
+            editingCustomer
+              ? `${editingCustomer.customerNumber} · ${form.companyName || editingCustomer.companyName}`
+              : form.companyName || "Nieuwe klant"
+          }
+          onBack={resetForm}
+          actions={
+            <>
+              <button
+                type="button"
+                className={exactButton.primary}
+                disabled={saving}
+                onClick={() => void saveCustomer()}
+              >
+                {saving ? "Opslaan..." : "Opslaan"}
+              </button>
+              {editingCustomer && !access?.isAgent && (
+                <button
+                  type="button"
+                  className={exactButton.outline}
+                  onClick={() => void toggleStatus(editingCustomer)}
+                >
+                  {editingCustomer.status === "Actief" ? "Archiveren" : "Activeren"}
+                </button>
               )}
-
-              <button
-                type="button"
-                className="button button-secondary"
-                onClick={resetForm}
-              >
-                Sluiten
+              {editingCustomer && (
+                <Link
+                  href={`/verkoop/nieuw`}
+                  className={exactButton.outline}
+                >
+                  Verkooporder
+                </Link>
+              )}
+              {editingCustomer && !access?.isAgent && (
+                <button
+                  type="button"
+                  className={exactButton.danger}
+                  onClick={() => void removeCustomer(editingCustomer)}
+                >
+                  Verwijderen
+                </button>
+              )}
+              <button type="button" className={exactButton.outline} onClick={resetForm}>
+                Annuleren
               </button>
-            </div>
-          </div>
+            </>
+          }
+        />
 
-          <div className={styles.tabs}>
-            {customerTabs.map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                className={activeTab === tab ? styles.activeTab : ""}
-                onClick={() => setActiveTab(tab)}
-              >
-                {tab}
-              </button>
-            ))}
-          </div>
+        {message && <DetailNotice tone="success">{message}</DetailNotice>}
+        {error && <DetailNotice tone="danger">{error}</DetailNotice>}
 
+        {editingCustomer && (
+          <DetailSections>
+            <DetailSection>
+              <DetailColumn>
+                <DetailField label="Code">{editingCustomer.customerNumber}</DetailField>
+                <DetailField label="Status">
+                  <StatusDot
+                    label={editingCustomer.status === "Actief" ? "Actief" : "Gearchiveerd"}
+                    tone={editingCustomer.status === "Actief" ? "success" : "neutral"}
+                  />
+                </DetailField>
+              </DetailColumn>
+              <DetailColumn>
+                <DetailField label="Land">{editingCustomer.country || "—"}</DetailField>
+                <DetailField label="Soort">{editingCustomer.customerType || "—"}</DetailField>
+              </DetailColumn>
+              <DetailColumn>
+                <DetailField label="Betaaltermijn">
+                  {editingCustomer.paymentDays} dagen netto
+                </DetailField>
+                <DetailField label="Klantkorting">
+                  {(editingCustomer.discountPercentage ?? 0).toLocaleString("nl-NL")}%
+                </DetailField>
+              </DetailColumn>
+            </DetailSection>
+          </DetailSections>
+        )}
+
+        <ListHeader
+          title=""
+          hideTitle
+          tabs={customerTabs.map((tab) => ({
+            label: tab,
+            href: "#",
+            active: activeTab === tab,
+            onClick: () => setActiveTab(tab),
+          }))}
+        />
+
+        <section className={`${styles.customerCard} ${styles.exactCard}`}>
           <div className={styles.tabContent}>
             {activeTab === "Algemeen" && <CustomerGeneralTab form={form} updateForm={updateForm} />}
             {activeTab === "Contactpersonen" && <CustomerContactsTab form={form} updateForm={updateForm} />}
             {activeTab === "Adressen" && <CustomerAddressesTab form={form} updateForm={updateForm} />}
             {activeTab === "Financieel" && <CustomerFinancialTab form={form} updateForm={updateForm} />}
-            {activeTab === "Orders" && <CustomerOrdersTab />}
+            {activeTab === "Orders" &&
+              (editingCustomer ? (
+                <CustomerOrdersList customerId={editingCustomer.id} />
+              ) : (
+                <CustomerOrdersTab />
+              ))}
             {activeTab === "Notities" && <CustomerNotesTab />}
           </div>
-
-          <div className={styles.formActions}>
-            <div className={styles.formDangerActions}>
-              {editingCustomer && !access?.isAgent && (
-                <>
-                  <button type="button" className="button button-secondary" onClick={() => void toggleStatus(editingCustomer)}>
-                    {editingCustomer.status === "Actief" ? "Archiveren" : "Activeren"}
-                  </button>
-                  <button type="button" className="button button-danger" onClick={() => void removeCustomer(editingCustomer)}>Verwijderen</button>
-                </>
-              )}
-            </div>
-            <div className={styles.formSaveActions}>
-            <button
-              type="button"
-              className="button button-secondary"
-              onClick={resetForm}
-            >
-              Annuleren
-            </button>
-
-            <button
-              type="button"
-              className="button button-primary"
-              disabled={saving}
-              onClick={() => void saveCustomer()}
-            >
-              {saving ? "Opslaan..." : "Klant opslaan"}
-            </button>
-            </div>
-          </div>
         </section>
-      )}
+      </div>
+    );
+  }
 
-      <section className="content-card">
-        <div className="toolbar">
-          <input
-            type="search"
-            value={search}
-            onChange={(event) =>
-              setSearch(event.target.value)
-            }
-            placeholder="Zoek op klantnummer, naam, adres, plaats of e-mail..."
-          />
+  return (
+    <div>
+      <ListHeader
+        title="Klanten"
+        tabs={salesTabs("klanten")}
+        primaryAction={{ label: "Nieuw", onClick: startCreate }}
+        menu={[
+          {
+            label: "Exporteren naar CSV",
+            onClick: () =>
+              downloadCsv(
+                "stitch-klanten.csv",
+                ["Code", "Naam", "Contactpersoon", "Telefoon", "E-mail", "Adres", "Postcode", "Plaats", "Land", "Betaaltermijn", "Status"],
+                filteredCustomers.map((c) => [
+                  c.customerNumber,
+                  c.companyName,
+                  c.contactPerson,
+                  c.phone,
+                  c.email,
+                  customerAddress(c).address,
+                  customerAddress(c).postalCode,
+                  c.city,
+                  c.country,
+                  c.paymentDays,
+                  c.status === "Actief" ? "Actief" : "Gearchiveerd",
+                ]),
+              ),
+          },
+        ]}
+      />
 
-          <select
-            className={styles.filter}
-            value={statusFilter}
-            onChange={(event) =>
-              setStatusFilter(
-                event.target.value as StatusFilter,
-              )
-            }
-          >
-            <option value="Actief">Actief</option>
-            <option value="Gearchiveerd">
-              Gearchiveerd
-            </option>
-            <option value="Alles">Alles</option>
-          </select>
-        </div>
+      {message && <DetailNotice tone="success">{message}</DetailNotice>}
+      {error && <DetailNotice tone="danger">{error}</DetailNotice>}
 
-        {loading ? (
-          <div className={styles.empty}>
-            Klanten laden...
-          </div>
-        ) : filteredCustomers.length === 0 ? (
-          <div className={styles.empty}>
-            Geen klanten gevonden.
-          </div>
-        ) : (
-          <div className="table-wrapper">
-            <table>
-              <thead>
-                <tr>
-                  <th>Klantnummer</th>
-                  <th>Bedrijfsnaam</th>
-                  <th>Contactpersoon</th>
-                  <th>Adres</th>
-                  <th>Plaats</th>
-                  <th>Betaaltermijn</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
+      <ListCard>
+        <FilterBar
+          search={search}
+          onSearchChange={setSearch}
+          searchPlaceholder="Klantnummer, naam, adres, plaats of e-mail"
+          onApply={applyFilters}
+          onReset={resetFilters}
+        >
+          <FilterColumn>
+            <FilterField label="Klant">
+              <FilterLookup
+                value={customerFilter}
+                onValueChange={setCustomerFilter}
+                options={lookupOptions.customer}
+              />
+            </FilterField>
+            <FilterField label="Plaats">
+              <FilterLookup
+                value={cityFilter}
+                onValueChange={setCityFilter}
+                options={lookupOptions.city}
+              />
+            </FilterField>
+          </FilterColumn>
+          <FilterColumn>
+            <FilterField label="Land">
+              <FilterLookup
+                value={countryFilter}
+                onValueChange={setCountryFilter}
+                options={lookupOptions.country}
+              />
+            </FilterField>
+            <FilterField label="Actief">
+              <FilterSelect
+                value={statusFilter}
+                onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}
+              >
+                <option value="Actief">Actief</option>
+                <option value="Gearchiveerd">Gearchiveerd</option>
+                <option value="Alles">Alles</option>
+              </FilterSelect>
+            </FilterField>
+          </FilterColumn>
+        </FilterBar>
 
-              <tbody>
-                {filteredCustomers.map((customer) => {
-                  const crm = asRecord(customer.crm);
-                  const street = asString(crm.street);
-                  const houseNumber = asString(
-                    crm.houseNumber,
-                  );
-                  const addition = asString(
-                    crm.houseNumberAddition,
-                  );
-                  const postalCode = asString(
-                    crm.postalCode,
-                  );
+        <DataList
+          rows={filteredCustomers}
+          columns={columns}
+          getRowKey={(c) => c.id}
+          onRowClick={startEdit}
+          defaultSort={{ key: "name", direction: "asc" }}
+          emptyMessage={loading ? "Klanten laden..." : "Geen klanten gevonden."}
+          footerLeft={
+            <>
+              <ListLinkButton href="/verkoop">Verkooporders</ListLinkButton>
+              <ListLinkButton href="/facturen">Facturen</ListLinkButton>
+            </>
+          }
+        />
+      </ListCard>
+    </div>
+  );
+}
 
-                  const address = [
-                    street,
-                    [houseNumber, addition]
-                      .filter(Boolean)
-                      .join(""),
-                  ]
-                    .filter(Boolean)
-                    .join(" ");
+function CustomerOrdersList({ customerId }: { customerId: string }) {
+  const router = useRouter();
+  const [orders, setOrders] = useState<SalesOrder[] | null>(null);
 
-                  return (
-                    <tr key={customer.id}>
-                      <td><button type="button" className={styles.tableLink} onClick={() => startEdit(customer)}>{customer.customerNumber}</button></td>
+  useEffect(() => {
+    void loadSalesOrders().then((all) =>
+      setOrders(all.filter((order) => order.customerId === customerId)),
+    );
+  }, [customerId]);
 
-                      <td>
-                        <button type="button" className={`${styles.tableLink} ${styles.companyLink}`} onClick={() => startEdit(customer)}>{customer.companyName}</button>
+  const columns: ListColumn<SalesOrder>[] = [
+    { key: "number", header: "Ordernummer", render: (o) => o.orderNumber, sortValue: (o) => o.orderNumber },
+    {
+      key: "details",
+      header: "Details",
+      align: "center",
+      narrow: true,
+      render: (o) => <DetailLink href={`/verkoop/${o.id}`} />,
+    },
+    { key: "orderDate", header: "Orderdatum", render: (o) => formatListDate(o.orderDate), sortValue: (o) => o.orderDate },
+    {
+      key: "deliveryDate",
+      header: "Afleverdatum",
+      render: (o) => formatListDate(o.requestedDeliveryDate),
+      sortValue: (o) => o.requestedDeliveryDate,
+    },
+    {
+      key: "quantity",
+      header: "Aantal",
+      align: "right",
+      render: (o) => getSalesOrderTotals(o).quantity,
+      sortValue: (o) => getSalesOrderTotals(o).quantity,
+      total: (rows) => sumBy(rows, (o) => getSalesOrderTotals(o).quantity),
+    },
+    {
+      key: "amount",
+      header: "Orderbedrag (EUR)",
+      align: "right",
+      render: (o) => formatAmount(getSalesOrderTotals(o).subtotal),
+      sortValue: (o) => getSalesOrderTotals(o).subtotal,
+      total: (rows) => formatAmount(sumBy(rows, (o) => getSalesOrderTotals(o).subtotal)),
+    },
+    {
+      key: "status",
+      header: "Orderstatus",
+      render: (o) => (
+        <StatusDot
+          label={o.status}
+          tone={
+            o.status === "Verzonden" || o.status === "Gereed"
+              ? "success"
+              : o.status === "Geannuleerd"
+                ? "danger"
+                : o.status === "Gereserveerd"
+                  ? "info"
+                  : "neutral"
+          }
+        />
+      ),
+      sortValue: (o) => o.status,
+    },
+  ];
 
-                        <div className={styles.meta}>
-                          {customer.email || "Geen e-mail"}
-                        </div>
-                      </td>
-
-                      <td>
-                        {customer.contactPerson || "—"}
-
-                        {customer.phone && (
-                          <div className={styles.meta}>
-                            {customer.phone}
-                          </div>
-                        )}
-                      </td>
-
-                      <td>
-                        {address || "—"}
-
-                        {postalCode && (
-                          <div className={styles.meta}>
-                            {postalCode}
-                          </div>
-                        )}
-                      </td>
-
-                      <td>
-                        {customer.city || "—"}
-
-                        <div className={styles.meta}>
-                          {customer.country}
-                        </div>
-                      </td>
-
-                      <td>
-                        {customer.paymentDays} dagen
-                      </td>
-
-                      <td>
-                        <StatusBadge
-                          label={
-                            customer.status === "Actief"
-                              ? "Actief"
-                              : "Gearchiveerd"
-                          }
-                          tone={
-                            customer.status === "Actief"
-                              ? "success"
-                              : "neutral"
-                          }
-                        />
-                      </td>
-
-
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+  return (
+    <div style={{ padding: 10 }}>
+      <DataList
+        rows={orders ?? []}
+        columns={columns}
+        getRowKey={(o) => o.id}
+        onRowClick={(o) => router.push(`/verkoop/${o.id}`)}
+        defaultSort={{ key: "orderDate", direction: "desc" }}
+        emptyMessage={orders ? "Deze klant heeft nog geen verkooporders." : "Orders laden..."}
+        defaultPageSize={25}
+      />
     </div>
   );
 }
