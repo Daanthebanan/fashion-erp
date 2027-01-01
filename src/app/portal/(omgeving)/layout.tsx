@@ -77,7 +77,9 @@ export default async function PortalLayout({ children }: { children: ReactNode }
       <main className={styles.main}>
         {active ? children : <div className={styles.notice}>{t("noAccess")}</div>}
       </main>
-      <footer className={styles.footer}>{t("poweredBy")}</footer>
+      <footer className={styles.footer}>
+        <Link href="/portal/voorwaarden">{t("termsTitle")}</Link> · {t("poweredBy")}
+      </footer>
     </div>
   );
 }

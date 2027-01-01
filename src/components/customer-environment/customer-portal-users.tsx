@@ -11,6 +11,8 @@ type PortalUser = {
   active: boolean;
   invitedAt: string;
   lastLoginAt: string | null;
+  marketingOptIn: boolean;
+  marketingOptInAt: string | null;
 };
 
 function formatDateTime(value: string | null) {
@@ -188,6 +190,7 @@ export function CustomerPortalUsers({
               <th>Taal</th>
               <th>Uitgenodigd</th>
               <th>Laatst ingelogd</th>
+              <th>Nieuwsbrief</th>
               <th>Toegang</th>
               <th />
             </tr>
@@ -208,6 +211,9 @@ export function CustomerPortalUsers({
                 </td>
                 <td>{formatDateTime(user.invitedAt)}</td>
                 <td>{formatDateTime(user.lastLoginAt)}</td>
+                <td title={user.marketingOptInAt ? `Gekozen op ${formatDateTime(user.marketingOptInAt)}` : undefined}>
+                  {user.marketingOptIn ? "Ja" : "Nee"}
+                </td>
                 <td>{user.active ? "Actief" : "Geblokkeerd"}</td>
                 <td>
                   <div className={styles.actions}>

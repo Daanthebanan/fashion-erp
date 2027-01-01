@@ -1,4 +1,5 @@
-import { loadPortalProfile, requirePortalCustomer } from "@/lib/portal/server";
+import { loadMarketingOptIn, loadPortalProfile, requirePortalCustomer } from "@/lib/portal/server";
+import { MarketingToggle } from "./marketing-toggle";
 import { portalSetLanguage } from "../../actions";
 import { PortalPasswordForm } from "./password-form";
 import styles from "../../portal-app.module.css";
@@ -68,6 +69,19 @@ export default async function PortalAccountPage() {
           </button>
         </form>
       </section>
+
+      <MarketingToggle
+        initial={await loadMarketingOptIn(context)}
+        texts={{
+          title: t("marketingTitle"),
+          on: t("marketingOn"),
+          off: t("marketingOff"),
+          subscribe: t("marketingSubscribe"),
+          unsubscribe: t("marketingUnsubscribe"),
+          terms: t("termsTitle"),
+          failed: t("marketingFailed"),
+        }}
+      />
 
       <PortalPasswordForm
         texts={{

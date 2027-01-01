@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { PageHeader } from "@/components/ui/page-header";
+import { NewsletterSubscribers } from "@/components/customer-environment/newsletter-subscribers";
 import { useAccess } from "@/lib/access-client";
 import styles from "@/components/customer-environment/customer-environment.module.css";
 
@@ -171,6 +172,8 @@ export default function CustomerEnvironmentSettingsPage() {
           </form>
         )}
       </section>
+
+      <NewsletterSubscribers />
     </div>
   );
 }

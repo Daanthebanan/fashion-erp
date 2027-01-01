@@ -22,6 +22,7 @@ type Texts = Record<
   | "total" | "subtotal" | "shipping" | "free" | "freeReached" | "freeProgress" | "vat"
   | "deliveryDate" | "earliest" | "notes" | "place" | "placing" | "exclVat"
   | "errorEmpty" | "errorDate" | "errorNotEnough" | "errorUnavailable" | "errorGeneric"
+  | "termsAccept" | "termsLink" | "errorTerms" | "marketingOptIn"
   | "completeOrder" | "completeOrderIntro" | "itemsInCart" | "pieces" | "amount"
   | "brand" | "season" | "colorCode" | "salesPrice" | "rrp",
   string
@@ -44,6 +45,7 @@ export function CartView({
   sizeOrder,
   details,
   suggestions,
+  marketingOptedIn,
   texts,
 }: {
   organizationId: string;
@@ -55,12 +57,16 @@ export function CartView({
   sizeOrder: Record<string, string[]>;
   details: Record<string, { brand: string; season: string; rrp: number; colorCode: string }>;
   suggestions: Suggestion[];
+  /** Staat de klant al ingeschreven voor mails? Dan geen vinkje tonen. */
+  marketingOptedIn: boolean;
   texts: Texts;
 }) {
   const router = useRouter();
   const [lines, setLines] = useState<CartLine[] | null>(null);
   const [deliveryDate, setDeliveryDate] = useState(earliestDate);
   const [notes, setNotes] = useState("");
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [marketing, setMarketing] = useState(false);
   const [placing, setPlacing] = useState(false);
   const [error, setError] = useState("");
   const [problemIds, setProblemIds] = useState<string[]>([]);
@@ -161,6 +167,7 @@ export function CartView({
     setProblemIds([]);
     if (!lines?.length) return setError(texts.errorEmpty);
     if (!isAllowedDeliveryDate(deliveryDate)) return setError(texts.errorDate);
+    if (!termsAccepted) return setError(texts.errorTerms);
 
     setPlacing(true);
     const response = await fetch("/api/portal/orders", {
@@ -170,6 +177,8 @@ export function CartView({
         lines: lines.map((line) => ({ variantId: line.variantId, quantity: line.quantity })),
         deliveryDate,
         notes,
+        termsAccepted,
+        marketingOptIn: marketing,
       }),
     }).catch(() => null);
     const body = (await response?.json().catch(() => null)) as
@@ -191,6 +200,7 @@ export function CartView({
       return setError(texts.errorNotEnough);
     }
     if (body?.error === "deliveryDate") return setError(texts.errorDate);
+    if (body?.error === "terms") return setError(texts.errorTerms);
     if (body?.error === "empty") return setError(texts.errorEmpty);
     setError(texts.errorGeneric);
   }
@@ -377,6 +387,34 @@ export function CartView({
             maxLength={1000}
             onChange={(event) => setNotes(event.target.value)}
           />
+
+          <label className={cart.checkRow}>
+            <input
+              type="checkbox"
+              checked={termsAccepted}
+              onChange={(event) => {
+                setTermsAccepted(event.target.checked);
+                if (event.target.checked && error === texts.errorTerms) setError("");
+              }}
+            />
+            <span>
+              {texts.termsAccept}{" "}
+              <a href="/portal/voorwaarden" target="_blank" rel="noopener noreferrer">
+                {texts.termsLink}
+              </a>
+              .
+            </span>
+          </label>
+          {!marketingOptedIn && (
+            <label className={cart.checkRow}>
+              <input
+                type="checkbox"
+                checked={marketing}
+                onChange={(event) => setMarketing(event.target.checked)}
+              />
+              <span>{texts.marketingOptIn}</span>
+            </label>
+          )}
 
           {error && (
             <div className={cart.error} role="alert">

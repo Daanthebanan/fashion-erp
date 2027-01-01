@@ -6,6 +6,7 @@ import {
   requirePortalCustomer,
 } from "@/lib/portal/server";
 import { earliestDeliveryDate } from "@/lib/portal/delivery-date";
+import { loadMarketingOptIn } from "@/lib/portal/server";
 import { formatDate } from "@/lib/portal/i18n";
 import { CartView, type Suggestion } from "./cart-view";
 import styles from "../../portal-app.module.css";
@@ -19,6 +20,7 @@ export default async function PortalCartPage() {
     loadPortalColorImages(context),
   ]);
   const earliest = earliestDeliveryDate();
+  const marketingOptedIn = await loadMarketingOptIn(context);
 
   // Foto per artikel en kleur (voorkant), vers opgehaald: links in de browser
   // verlopen na een uur.
@@ -66,8 +68,13 @@ export default async function PortalCartPage() {
         sizeOrder={sizeOrder}
         details={details}
         suggestions={tiles}
+        marketingOptedIn={marketingOptedIn}
         texts={{
           empty: t("cartEmpty"),
+          termsAccept: t("termsAccept"),
+          termsLink: t("termsLink"),
+          errorTerms: t("errorTerms"),
+          marketingOptIn: t("marketingOptIn"),
           continueShopping: t("continueShopping"),
           remove: t("remove"),
           color: t("color"),

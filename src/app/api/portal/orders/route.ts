@@ -4,11 +4,13 @@ import { loadPricingData } from "@/lib/pricing/server";
 import { resolveSalesPriceWith, safeMoney } from "@/lib/pricing/resolve";
 import { isAllowedDeliveryDate } from "@/lib/portal/delivery-date";
 import { sendNewOrderNotification } from "@/lib/portal/order-mail";
+import { SALES_TERMS_TITLE } from "@/lib/legal/sales-terms";
 import { appOrigin } from "@/lib/portal/manage";
 import {
   getPortalContext,
   loadPortalCatalog,
   loadPortalProfile,
+  saveMarketingOptIn,
   type PortalMembership,
 } from "@/lib/portal/server";
 
@@ -55,6 +57,9 @@ export async function POST(request: Request) {
   if (!quantities.size) return fail(400, "empty");
   if (quantities.size > 500) return fail(400, "tooMany");
   if (!isAllowedDeliveryDate(deliveryDate)) return fail(400, "deliveryDate");
+  // Zonder akkoord op de algemene verkoopvoorwaarden geen order.
+  if (body?.termsAccepted !== true) return fail(400, "terms");
+  const marketingOptIn = body?.marketingOptIn === true;
 
   const profile = await loadPortalProfile(portal);
   const catalog = await loadPortalCatalog(portal, profile);
@@ -218,6 +223,8 @@ export async function POST(request: Request) {
     updatedAt: now,
     source: "klantomgeving",
     placedBy,
+    termsAcceptedAt: now,
+    termsTitle: SALES_TERMS_TITLE,
     shippingCosts,
   };
 
@@ -281,6 +288,9 @@ export async function POST(request: Request) {
     await admin.from("sales_orders").delete().eq("id", order.id);
     return fail(500, "Order plaatsen is niet gelukt. Probeer het opnieuw.");
   }
+
+  // Aangevinkt bij bestellen: toestemming voor mails over collecties en acties.
+  if (marketingOptIn) await saveMarketingOptIn(portal, true);
 
   // Melding aan het bedrijf; een mislukte mail mag de order niet tegenhouden.
   try {

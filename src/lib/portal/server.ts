@@ -359,6 +359,29 @@ async function loadStamColorCodes(
   return codes;
 }
 
+/** Heeft deze gebruiker toestemming gegeven voor mails over collecties en acties? */
+export async function loadMarketingOptIn(context: PortalContext & { active: PortalMembership }) {
+  const { data, error } = await getAdminClient()
+    .from("customer_portal_users")
+    .select("marketing_opt_in")
+    .eq("organization_id", context.active.organizationId)
+    .eq("user_id", context.userId)
+    .maybeSingle();
+  // Kolom bestaat nog niet (migratie 0009 niet gedraaid): niet ingeschreven.
+  if (error) return false;
+  return Boolean(data?.marketing_opt_in);
+}
+
+/** Toestemming voor mails vastleggen of intrekken. */
+export async function saveMarketingOptIn(context: PortalContext & { active: PortalMembership }, optIn: boolean) {
+  const { error } = await getAdminClient()
+    .from("customer_portal_users")
+    .update({ marketing_opt_in: optIn, marketing_opt_in_at: new Date().toISOString() })
+    .eq("organization_id", context.active.organizationId)
+    .eq("user_id", context.userId);
+  return !error;
+}
+
 // ----- Geschiedenis ---------------------------------------------------------------
 
 export type PortalOrder = {

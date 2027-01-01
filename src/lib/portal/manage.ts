@@ -42,6 +42,9 @@ export type PortalUserRow = {
   active: boolean;
   invitedAt: string;
   lastLoginAt: string | null;
+  /** Aangemeld voor mails over nieuwe collecties en acties (sinds migratie 0009). */
+  marketingOptIn: boolean;
+  marketingOptInAt: string | null;
 };
 
 export function toPortalUser(row: Record<string, unknown>): PortalUserRow {
@@ -53,5 +56,7 @@ export function toPortalUser(row: Record<string, unknown>): PortalUserRow {
     active: row.active !== false,
     invitedAt: String(row.invited_at ?? ""),
     lastLoginAt: row.last_login_at ? String(row.last_login_at) : null,
+    marketingOptIn: row.marketing_opt_in === true,
+    marketingOptInAt: row.marketing_opt_in_at ? String(row.marketing_opt_in_at) : null,
   };
 }
