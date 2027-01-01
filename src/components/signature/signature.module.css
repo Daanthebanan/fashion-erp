@@ -1,0 +1,30 @@
+.pad {
+  display: block;
+  width: 100%;
+  height: 140px;
+  border: 1px dashed #c6ccd4;
+  border-radius: 6px;
+  background: #ffffff;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+  color: #87919e;
+  font-size: 12px;
+}
+
+.clear {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: #5f6b7a;
+  font: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}

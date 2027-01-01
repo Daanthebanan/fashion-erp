@@ -13,7 +13,7 @@ import type { PortalLanguage } from "@/lib/portal/i18n";
  * aanroeper de standaardmail van Supabase.
  */
 
-type Branding = {
+export type Branding = {
   name: string;
   slug: string;
   hasLogo: boolean;
@@ -25,7 +25,7 @@ type Branding = {
 
 export type AccountMailKind = "invite" | "reset" | "access";
 
-function resendConfig() {
+export function resendConfig() {
   const apiKey = process.env.RESEND_API_KEY ?? "";
   const from = process.env.EMAIL_FROM ?? "";
   const address = /<([^>]+)>/.exec(from)?.[1] ?? from.trim();
@@ -52,6 +52,14 @@ export function senderAddress(defaultAddress: string, slug: string) {
 export function publicOrigin(origin: string) {
   return /\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) ? "https://www.stitchfashionerp.com" : origin;
 }
+
+/** Handtekening (PNG data-URL) als bijlage die in de mail zelf wordt getoond (cid:handtekening). */
+export function signatureAttachment(signature: string | undefined) {
+  const match = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(signature ?? "");
+  return match ? [{ filename: "handtekening.png", content: match[1], content_id: "handtekening" }] : undefined;
+}
+
+export const SIGNATURE_CID = "cid:handtekening";
 
 export function accountMailConfigured() {
   return resendConfig() !== null;
@@ -88,7 +96,7 @@ export async function loadBranding(organizationId: string | null): Promise<Brand
   };
 }
 
-const escapeHtml = (value: string) =>
+export const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (char) =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? char,
   );

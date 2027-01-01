@@ -15,6 +15,7 @@ type Settings = {
   shippingFreeFrom: number;
   shippingCosts: number;
   backgroundFromShopify: boolean;
+  orderNotificationEmail: string;
 };
 
 export default function CustomerEnvironmentSettingsPage() {
@@ -101,6 +102,16 @@ export default function CustomerEnvironmentSettingsPage() {
             </label>
 
             <div className={styles.form}>
+              <label>
+                E-mailadres voor nieuwe orders (leeg = e-mailadres uit Bedrijfsinstellingen)
+                <input
+                  type="email"
+                  value={settings.orderNotificationEmail}
+                  disabled={!canEdit}
+                  placeholder="bijv. sales@jouwbedrijf.nl"
+                  onChange={(e) => change({ orderNotificationEmail: e.target.value })}
+                />
+              </label>
               <label>
                 Naam in de klantomgeving (leeg = naam uit Bedrijfsinstellingen)
                 <input

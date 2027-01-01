@@ -3,7 +3,8 @@ import { getAdminClient } from "@/lib/supabase/admin";
 import { loadPricingData } from "@/lib/pricing/server";
 import { resolveSalesPriceWith, safeMoney } from "@/lib/pricing/resolve";
 import { isAllowedDeliveryDate } from "@/lib/portal/delivery-date";
-import { sendNewOrderNotification } from "@/lib/portal/order-mail";
+import { orderNotificationAddress } from "@/lib/portal/order-mail";
+import { sendCustomerOrderConfirmation } from "@/lib/portal/customer-order-mail";
 import { SALES_TERMS_TITLE } from "@/lib/legal/sales-terms";
 import { appOrigin } from "@/lib/portal/manage";
 import {
@@ -60,6 +61,16 @@ export async function POST(request: Request) {
   // Zonder akkoord op de algemene verkoopvoorwaarden geen order.
   if (body?.termsAccepted !== true) return fail(400, "terms");
   const marketingOptIn = body?.marketingOptIn === true;
+  // Digitale handtekening: naam + getekende handtekening (PNG), verplicht.
+  const signerName = String(body?.signerName ?? "").trim().slice(0, 120);
+  const signature = String(body?.signature ?? "");
+  if (
+    !signerName ||
+    !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(signature) ||
+    signature.length > 300_000
+  ) {
+    return fail(400, "signature");
+  }
 
   const profile = await loadPortalProfile(portal);
   const catalog = await loadPortalCatalog(portal, profile);
@@ -224,6 +235,7 @@ export async function POST(request: Request) {
     source: "klantomgeving",
     placedBy,
     termsAcceptedAt: now,
+    signature: { name: signerName, image: signature, signedAt: now },
     termsTitle: SALES_TERMS_TITLE,
     shippingCosts,
   };
@@ -292,45 +304,59 @@ export async function POST(request: Request) {
   // Aangevinkt bij bestellen: toestemming voor mails over collecties en acties.
   if (marketingOptIn) await saveMarketingOptIn(portal, true);
 
-  // Melding aan het bedrijf; een mislukte mail mag de order niet tegenhouden.
+  // Per artikel en kleur, voor de mails.
+  const mailLines = [
+    ...lines
+      .reduce((groups, line) => {
+        const key = `${line.info.code}|${line.info.color}`;
+        const group = groups.get(key) ?? {
+          code: line.info.code,
+          name: line.info.name,
+          color: line.info.color,
+          sizes: [] as string[],
+          pieces: 0,
+          amount: 0,
+        };
+        group.sizes.push(`${line.info.size} ${line.quantity}`);
+        group.pieces += line.quantity;
+        group.amount += line.quantity * line.unitPrice * (1 - discount / 100);
+        groups.set(key, group);
+        return groups;
+      }, new Map<string, { code: string; name: string; color: string; sizes: string[]; pieces: number; amount: number }>())
+      .values(),
+  ].map((group) => ({ ...group, sizes: group.sizes.join(" · "), amount: safeMoney(group.amount) }));
+  const pieces = lines.reduce((sum, line) => sum + line.quantity, 0);
+  const origin = await appOrigin();
+
+  // Eén bevestiging in de stijl van het bedrijf, met handtekening: aan de
+  // besteller en in cc aan het bedrijf (bijv. sales@…). Een mislukte mail mag
+  // de order niet tegenhouden; de order staat ook bij "Te doen" in STiTch.
   try {
-    await sendNewOrderNotification({
+    const company = await orderNotificationAddress(organizationId);
+    await sendCustomerOrderConfirmation({
       organizationId,
-      origin: await appOrigin(),
+      origin,
+      to: placedBy ?? "",
+      cc: company.to,
+      bcc: company.bcc,
+      language: context.language,
       orderId: order.id,
       orderNumber: order.order_number,
       customerName: String(customerRow.company_name ?? ""),
-      customerNumber: String(customerRow.customer_number ?? ""),
-      placedBy: placedBy ?? "",
+      fullName: signerName,
       deliveryDate,
-      pieces: lines.reduce((sum, line) => sum + line.quantity, 0),
+      pieces,
       subtotal,
-      total,
       shippingCosts,
+      vat,
+      total,
       notes: notes ?? "",
-      lines: [
-        ...lines
-          .reduce((groups, line) => {
-            const key = `${line.info.code}|${line.info.color}`;
-            const group = groups.get(key) ?? {
-              code: line.info.code,
-              name: line.info.name,
-              color: line.info.color,
-              sizes: [] as string[],
-              pieces: 0,
-              amount: 0,
-            };
-            group.sizes.push(`${line.info.size} ${line.quantity}`);
-            group.pieces += line.quantity;
-            group.amount += line.quantity * line.unitPrice * (1 - discount / 100);
-            groups.set(key, group);
-            return groups;
-          }, new Map<string, { code: string; name: string; color: string; sizes: string[]; pieces: number; amount: number }>())
-          .values(),
-      ].map((group) => ({ ...group, sizes: group.sizes.join(" · "), amount: safeMoney(group.amount) })),
+      signedBy: signerName,
+      signature,
+      lines: mailLines,
     });
   } catch {
-    // Order staat er; de melding staat in elk geval bij "Te doen".
+    // Order staat er; hij staat in elk geval bij "Te doen".
   }
 
   return NextResponse.json({ ok: true, orderId: order.id, orderNumber: order.order_number });

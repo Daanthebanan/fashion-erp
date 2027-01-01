@@ -29,6 +29,7 @@ import {
   type Customer,
 } from "@/lib/customers";
 import { resolveSalesPrice } from "@/lib/price-lists";
+import { AgentSignDialog, type OrderSignature } from "@/components/sales-orders/agent-sign-dialog";
 import {
   createSalesOrder,
   loadSalesOrderById,
@@ -504,7 +505,21 @@ export function SalesOrderForm({
     }));
   }
 
-  async function handleSave() {
+  // Een agent laat de klant tekenen voordat een nieuwe order wordt geplaatst.
+  const [signOpen, setSignOpen] = useState(false);
+
+  function startSave() {
+    if (isAgent && mode !== "edit") {
+      setError("");
+      if (!customer) return setError("Selecteer een klant.");
+      if (!selectedLines.length) return setError("Vul bij minimaal één maat een aantal in.");
+      setSignOpen(true);
+      return;
+    }
+    void handleSave();
+  }
+
+  async function handleSave(signed?: OrderSignature) {
     setError("");
 
     if (!customer) {
@@ -603,6 +618,9 @@ export function SalesOrderForm({
         paymentDiscountDays: customer.paymentDiscountDays,
         discountPercentage: customer.discountPercentage,
         notes,
+        ...(signed
+          ? { signerName: signed.signerName, signatureImage: signed.signature, termsAccepted: true }
+          : {}),
         lines: selectedLines.map((line) => ({
           productId: line.productId,
           productCode: line.articleCode,
@@ -622,6 +640,7 @@ export function SalesOrderForm({
 
       router.push(`/verkoop/${order.id}`);
     } catch (saveError) {
+      setSignOpen(false);
       setError(
         saveError instanceof Error
           ? saveError.message
@@ -649,6 +668,15 @@ export function SalesOrderForm({
 
   return (
     <div>
+      {signOpen && customer && (
+        <AgentSignDialog
+          customerName={customer.companyName}
+          defaultSigner={customer.contactPerson}
+          busy={saving}
+          onCancel={() => setSignOpen(false)}
+          onConfirm={(signed) => void handleSave(signed)}
+        />
+      )}
       <DetailHeader
         breadcrumb={[
           { label: "Overzicht", href: "/" },
@@ -662,7 +690,7 @@ export function SalesOrderForm({
             <button
               className={exactButton.primary}
               type="button"
-              onClick={() => void handleSave()}
+              onClick={startSave}
               disabled={!canSave}
             >
               {saving
