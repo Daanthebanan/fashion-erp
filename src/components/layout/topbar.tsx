@@ -480,6 +480,15 @@ export function Topbar() {
                   Bedrijfsinstellingen
                 </Link>
 
+                <Link
+                  href="/account/wachtwoord"
+                  onClick={() =>
+                    setProfileOpen(false)
+                  }
+                >
+                  Wachtwoord wijzigen
+                </Link>
+
                 <button
                   type="button"
                   className="topbar-logout"

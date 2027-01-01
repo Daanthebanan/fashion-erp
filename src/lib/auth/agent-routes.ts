@@ -11,10 +11,12 @@ const agentPagePrefixes = [
   "/beschikbaarheid",
   "/login",
   "/auth",
+  "/account",
 ];
 
 const agentApiRules: { prefix: string; methods?: string[]; exact?: boolean }[] = [
   { prefix: "/api/me" },
+  { prefix: "/api/account/password", methods: ["POST"], exact: true },
   { prefix: "/api/articles", methods: ["GET"] },
   { prefix: "/api/customers" },
   { prefix: "/api/shared-state", methods: ["GET"] },

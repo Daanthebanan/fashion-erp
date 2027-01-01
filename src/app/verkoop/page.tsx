@@ -246,7 +246,17 @@ export default function SalesPage() {
     {
       key: "orderNumber",
       header: "Ordernummer",
-      render: (order) => order.orderNumber,
+      render: (order) =>
+        order.source === "klantomgeving" ? (
+          <span title={order.placedBy ? `Geplaatst door ${order.placedBy}` : undefined}>
+            {order.orderNumber}{" "}
+            <span style={{ marginLeft: 6, padding: "1px 7px", borderRadius: 999, background: "#e8f0fe", color: "#1a56db", fontSize: 11, fontWeight: 600, whiteSpace: "nowrap" }}>
+              Klantomgeving
+            </span>
+          </span>
+        ) : (
+          order.orderNumber
+        ),
       sortValue: (order) => order.orderNumber,
     },
     {
@@ -488,7 +498,8 @@ export default function SalesPage() {
           onRowClick={(order) =>
             router.push(`/verkoop/${encodeURIComponent(order.id)}`)
           }
-          defaultSort={{ key: "deliveryDate", direction: "desc" }}
+          defaultSort={{ key: "orderNumber", direction: "desc" }}
+          sortStorageKey="verkooporders"
           emptyMessage={
             loading ? "Verkooporders laden..." : "Geen verkooporders gevonden."
           }

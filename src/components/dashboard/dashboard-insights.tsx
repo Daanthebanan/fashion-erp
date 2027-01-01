@@ -498,6 +498,26 @@ export function TodoCard({
 
     const list: TodoItem[] = [
       {
+        label: "Nieuwe orders uit de klantomgeving",
+        tone: "warning",
+        moreHref: "/verkoop",
+        records: orders
+          .filter(
+            (order) =>
+              order.source === "klantomgeving" &&
+              !order.portalSeenAt &&
+              order.status !== "Geannuleerd",
+          )
+          .map((order) =>
+            orderRecord(
+              order,
+              `Geplaatst ${shortDate(order.submittedAt ?? order.createdAt)}${
+                order.requestedDeliveryDate ? ` · levering ${shortDate(order.requestedDeliveryDate)}` : ""
+              }; voorraad nog toewijzen`,
+            ),
+          ),
+      },
+      {
         label: "Agentorders bevestigen",
         tone: "warning",
         moreHref: "/verkoop?filter=te-bevestigen",

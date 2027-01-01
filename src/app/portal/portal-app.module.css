@@ -1,0 +1,843 @@
+/* Klantomgeving: dezelfde kleuren en rustige Exact-stijl als STiTch. */
+
+.shell {
+  min-height: 100vh;
+  background: var(--background);
+  color: var(--text-primary);
+}
+
+/* ---------- Kop ---------- */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--sidebar);
+  color: #fff;
+}
+
+.topbarInner {
+  display: flex;
+  max-width: 1240px;
+  align-items: center;
+  gap: 24px;
+  margin: 0 auto;
+  padding: 0 24px;
+  min-height: 56px;
+  flex-wrap: wrap;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.brand img {
+  max-height: 30px;
+  max-width: 120px;
+  border-radius: 4px;
+  background: #fff;
+  object-fit: contain;
+}
+
+.nav {
+  display: flex;
+  flex: 1;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.navLink {
+  border-radius: 4px;
+  padding: 8px 12px;
+  color: var(--sidebar-text);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.navLink:hover {
+  background: var(--sidebar-hover);
+  color: #fff;
+}
+
+.navActive {
+  background: var(--sidebar-active);
+  color: #fff;
+}
+
+.topbarRight {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+
+.topbarRight form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+.topbarSelect {
+  border: 1px solid var(--sidebar-hover);
+  border-radius: 4px;
+  background: var(--sidebar-deep);
+  padding: 4px 8px;
+  color: #fff;
+  font-size: 13px;
+}
+
+.topbarButton {
+  border: 1px solid var(--sidebar-hover);
+  border-radius: 4px;
+  background: transparent;
+  padding: 4px 10px;
+  color: var(--sidebar-text);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.topbarButton:hover {
+  background: var(--sidebar-hover);
+  color: #fff;
+}
+
+.customerName {
+  color: var(--sidebar-muted);
+}
+
+/* ---------- Inhoud ---------- */
+.main {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+.pageTitle {
+  margin: 0 0 4px;
+  font-size: 22px;
+  font-weight: 500;
+}
+
+.pageIntro {
+  margin: 0 0 20px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.card {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  padding: 20px;
+  margin-bottom: 16px;
+}
+
+.cardTitle {
+  margin: 0 0 12px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.notice {
+  border: 1px solid var(--info-light);
+  border-radius: 6px;
+  background: var(--info-light);
+  padding: 12px 16px;
+  color: var(--info);
+  font-size: 14px;
+  margin-bottom: 16px;
+}
+
+.muted {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.primaryLink {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 4px;
+  background: var(--primary);
+  padding: 8px 16px;
+  color: #fff;
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.primaryLink:hover {
+  background: var(--primary-hover);
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.stat {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  padding: 16px;
+}
+
+.statLabel {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.statValue {
+  margin-top: 4px;
+  font-size: 24px;
+  font-weight: 600;
+}
+
+/* ---------- Filters ---------- */
+.filters {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-muted);
+  padding: 12px;
+  margin-bottom: 16px;
+}
+
+.filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.input,
+.select {
+  min-width: 200px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  padding: 7px 10px;
+  color: var(--text-primary);
+  font-size: 14px;
+}
+
+.button {
+  border: 1px solid var(--primary);
+  border-radius: 4px;
+  background: var(--primary);
+  padding: 7px 16px;
+  color: #fff;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.buttonSecondary {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  padding: 7px 16px;
+  color: var(--text-primary);
+  font-size: 14px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+/* ---------- Collectie ---------- */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 16px;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: inherit;
+  text-decoration: none;
+}
+
+.tile:hover {
+  border-color: var(--primary);
+}
+
+.tileImage {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  background: var(--surface-muted);
+}
+
+.tileImage img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+  /* Hele foto zichtbaar binnen het kader, niets afgesneden. */
+  object-fit: contain;
+}
+
+.noImage {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  border-radius: 3px;
+  background: var(--danger);
+  padding: 2px 8px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.badgeWarning {
+  background: var(--warning);
+}
+
+.tileBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px;
+}
+
+.tileCode {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.tileName {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.tilePrice {
+  margin-top: 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.tileRrp {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+/* ---------- Artikel ---------- */
+.articleLayout {
+  display: grid;
+  grid-template-columns: minmax(240px, 380px) 1fr;
+  gap: 24px;
+}
+
+@media (max-width: 760px) {
+  .articleLayout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.articleImage {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  aspect-ratio: 3 / 4;
+  background: var(--surface-muted);
+}
+
+.articleImage img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 16px;
+  object-fit: contain;
+}
+
+.priceLarge {
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 16px;
+  margin: 16px 0;
+  font-size: 14px;
+}
+
+.facts dt {
+  color: var(--text-secondary);
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.matrixWrap {
+  overflow-x: auto;
+}
+
+.matrix {
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.matrix th,
+.matrix td {
+  border: 1px solid var(--border-light);
+  padding: 8px 12px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.matrix th {
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.matrix th:first-child,
+.matrix td:first-child {
+  text-align: left;
+}
+
+.cellSoldOut {
+  background: var(--danger-light);
+  color: var(--danger);
+  font-size: 12px;
+}
+
+.cellMissing {
+  color: var(--text-muted);
+}
+
+/* ---------- Tabellen ---------- */
+.tableWrap {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.table th {
+  border-bottom: 1px solid var(--border);
+  padding: 8px 10px;
+  color: var(--text-secondary);
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.table td {
+  border-bottom: 1px solid var(--border-light);
+  padding: 8px 10px;
+}
+
+.table tr:last-child td {
+  border-bottom: 0;
+}
+
+.number {
+  text-align: right !important;
+  white-space: nowrap;
+}
+
+.tableLink {
+  color: var(--primary);
+  text-decoration: none;
+}
+
+.tableLink:hover {
+  text-decoration: underline;
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 16px;
+}
+
+.tab {
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  padding: 8px 14px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.tabActive {
+  border-bottom-color: var(--primary);
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+
+.dotSuccess {
+  background: var(--success);
+}
+
+.dotWarning {
+  background: var(--warning);
+}
+
+.dotDanger {
+  background: var(--danger);
+}
+
+.dotInfo {
+  background: var(--info);
+}
+
+.footer {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 24px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+/* ---------- Inloggen ---------- */
+.loginPage {
+  display: flex;
+  min-height: 100vh;
+  align-items: center;
+  justify-content: center;
+  background: var(--background);
+  padding: 24px;
+}
+
+.loginCard {
+  width: 100%;
+  max-width: 400px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  padding: 32px;
+}
+
+.loginLogo {
+  display: block;
+  max-height: 60px;
+  max-width: 200px;
+  margin: 0 auto 16px;
+  object-fit: contain;
+}
+
+.loginCompany {
+  margin: 0 0 4px;
+  text-align: center;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.loginSub {
+  margin: 0 0 24px;
+  color: var(--text-secondary);
+  text-align: center;
+  font-size: 14px;
+}
+
+.loginCard form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.loginCard label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.loginCard input {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 9px 12px;
+  font-size: 15px;
+}
+
+.loginError {
+  border-radius: 4px;
+  background: var(--danger-light);
+  padding: 10px 12px;
+  color: var(--danger);
+  font-size: 14px;
+  margin-bottom: 14px;
+}
+
+.loginLinks {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 16px;
+  font-size: 13px;
+}
+
+.loginLinks a {
+  color: var(--primary);
+  text-decoration: none;
+}
+
+/* ---------- Tijdbalk orderstatus ---------- */
+.progressList {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.progressHead {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  font-size: 14px;
+}
+
+.progress {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+/* Lijn naar de vorige stap. */
+.step::before {
+  position: absolute;
+  top: 7px;
+  right: 50%;
+  left: -50%;
+  height: 2px;
+  background: var(--border);
+  content: "";
+}
+
+.step:first-child::before {
+  display: none;
+}
+
+.stepDot {
+  position: relative;
+  z-index: 1;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+.stepDone {
+  color: var(--text-primary);
+}
+
+.stepDone::before {
+  background: var(--primary);
+}
+
+.stepDone .stepDot {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+
+.stepCurrent {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.stepCurrent .stepDot {
+  box-shadow: 0 0 0 4px var(--primary-light);
+}
+
+/* ---------- Achtergrondfoto uit de webshop ---------- */
+.withBackground {
+  background-position: center;
+  background-size: cover;
+}
+
+.withBackground .loginCard {
+  background: rgba(255, 255, 255, 0.96);
+}
+
+.hero {
+  display: flex;
+  min-height: 260px;
+  align-items: flex-end;
+  margin: -24px -24px 20px;
+  background-position: center 30%;
+  background-size: cover;
+}
+
+.heroText {
+  width: 100%;
+  padding: 48px 24px 20px;
+  background: linear-gradient(to top, rgba(15, 25, 35, 0.72), rgba(15, 25, 35, 0));
+  color: #fff;
+}
+
+.heroText .pageTitle,
+.heroText .pageIntro {
+  color: #fff;
+}
+
+.heroText .pageIntro {
+  margin-bottom: 0;
+}
+
+/* ---------- Galerij en kleurknoppen ---------- */
+.thumbs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.thumb {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  aspect-ratio: 3 / 4;
+  background: var(--surface-muted);
+  padding: 0;
+  cursor: pointer;
+}
+
+.thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.thumbActive {
+  border: 2px solid var(--primary);
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.swatch {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  padding: 5px 12px;
+  color: var(--text-primary);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.swatchActive {
+  border: 2px solid var(--primary);
+  padding: 4px 11px;
+}
+
+.qtyInput {
+  width: 56px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 6px 4px;
+  text-align: center;
+  font-size: 14px;
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ---------- Bevestiging na bestellen ---------- */
+
+.success {
+  border-radius: 6px;
+  background: var(--success-light);
+  padding: 14px 16px;
+  color: var(--success);
+  font-size: 14px;
+  margin-bottom: 16px;
+}
+
+/* ---------- Collectie levendiger ---------- */
+.tile {
+  transition: box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.tile:hover {
+  box-shadow: 0 6px 18px rgba(27, 36, 48, 0.1);
+  transform: translateY(-2px);
+}
+
+.tileImage img {
+  transition: transform 0.3s ease;
+}
+
+.tile:hover .tileImage img {
+  transform: scale(1.04);
+}
+
+.badgeHot {
+  background: #b66b0a;
+}
+
+/* Knop "In winkelmand" na toevoegen: even groen als bevestiging. */
+.buttonAdded {
+  border-color: var(--success);
+  background: var(--success);
+  transition: background 0.2s ease;
+}

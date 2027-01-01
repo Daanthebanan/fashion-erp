@@ -11,8 +11,8 @@ export default async function LoginPage({
   return (
     <main className={styles.page}>
       <section className={styles.brand}>
-        <img src="/stitch-logo.png" alt="STITCH Fashion ERP" />
-        <h1>STITCH</h1>
+        <img src="/stitch-logo.png" alt="STiTch Fashion ERP" />
+        <h1>STiTch</h1>
         <p>Fashion ERP</p>
       </section>
 
@@ -47,6 +47,10 @@ export default async function LoginPage({
 
           <button type="submit">Inloggen</button>
         </form>
+
+        <p style={{ marginTop: 16 }}>
+          <a href="/login/vergeten">Wachtwoord vergeten?</a>
+        </p>
       </section>
     </main>
   );

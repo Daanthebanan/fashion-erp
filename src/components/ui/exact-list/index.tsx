@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
   type InputHTMLAttributes,
   type ReactNode,
@@ -661,6 +662,32 @@ export function DetailLink({
 
 export type SortDirection = "asc" | "desc";
 export type SortState = { key: string; direction: SortDirection };
+
+function subscribeStoredSort(callback: () => void) {
+  window.addEventListener("storage", callback);
+  return () => window.removeEventListener("storage", callback);
+}
+
+function readStoredSort(key: string) {
+  try {
+    return window.localStorage.getItem(`stitch-list-sort:${key}`);
+  } catch {
+    return null;
+  }
+}
+
+function parseStoredSort(value: string | null): SortState | null {
+  if (!value) return null;
+  try {
+    const parsed = JSON.parse(value) as Partial<SortState>;
+    if (typeof parsed.key === "string" && (parsed.direction === "asc" || parsed.direction === "desc")) {
+      return { key: parsed.key, direction: parsed.direction };
+    }
+  } catch {
+    // Onleesbaar: standaardsortering.
+  }
+  return null;
+}
 type SortValue = string | number | null | undefined;
 
 export type ListColumn<T> = {
@@ -698,6 +725,8 @@ type DataListProps<T> = {
   /** Gecontroleerde sortering (als de pagina zelf sorteert). */
   sort?: SortState | null;
   onSortChange?: (sort: SortState) => void;
+  /** Onthoudt de gekozen sortering in deze browser onder deze sleutel. */
+  sortStorageKey?: string;
   /** Vinkjeskolom om regels te selecteren. */
   selection?: {
     selected: ReadonlySet<string> | readonly string[];
@@ -719,6 +748,7 @@ export function DataList<T>({
   defaultSort,
   sort: controlledSort,
   onSortChange,
+  sortStorageKey,
   selection,
   totalLabel = "Totaal",
   emptyMessage = "Geen resultaten gevonden.",
@@ -727,7 +757,14 @@ export function DataList<T>({
   defaultPageSize = 250,
   resultLabel = (count) => `${count} ${count === 1 ? "resultaat" : "resultaten"}`,
 }: DataListProps<T>) {
-  const [innerSort, setInnerSort] = useState<SortState | null>(defaultSort ?? null);
+  const [chosenSort, setInnerSort] = useState<SortState | null>(null);
+  const storedSortText = useSyncExternalStore(
+    subscribeStoredSort,
+    () => (sortStorageKey ? readStoredSort(sortStorageKey) : null),
+    () => null,
+  );
+  const storedSort = useMemo(() => parseStoredSort(storedSortText), [storedSortText]);
+  const innerSort = chosenSort ?? storedSort ?? defaultSort ?? null;
   const sort = controlledSort !== undefined ? controlledSort : innerSort;
   const [pageSize, setPageSize] = useState(defaultPageSize);
   const [page, setPage] = useState(0);
@@ -780,6 +817,13 @@ export function DataList<T>({
         : { key: column.key, direction: "asc" };
     if (onSortChange) onSortChange(next);
     else setInnerSort(next);
+    if (sortStorageKey) {
+      try {
+        window.localStorage.setItem(`stitch-list-sort:${sortStorageKey}`, JSON.stringify(next));
+      } catch {
+        // Opslaan niet mogelijk: dan alleen voor deze keer.
+      }
+    }
   }
 
   function alignClass(column: ListColumn<T>) {
