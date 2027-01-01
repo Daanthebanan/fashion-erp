@@ -18,6 +18,9 @@ type Branding = {
   slug: string;
   hasLogo: boolean;
   replyTo: string;
+  /** Instellingen → Bedrijfsinstellingen: "Afzendernaam e-mail" en "Afzender e-mailadres". */
+  fromName: string;
+  fromAddress: string;
 };
 
 export type AccountMailKind = "invite" | "reset" | "access";
@@ -31,9 +34,10 @@ function resendConfig() {
 }
 
 /**
- * Elk bedrijf mailt vanaf zijn eigen adres op het STiTch-domein, op basis van
- * het adres in de klantomgeving: ophea → ophea@stitchfashionerp.com. Zonder
- * adres het standaardadres uit EMAIL_FROM.
+ * Afzender van klantmails. Heeft het bedrijf een eigen afzenderadres ingesteld
+ * (bijv. info@opheathelabel.nl; dat domein moet in Resend geverifieerd zijn),
+ * dan dat adres. Anders een adres op het STiTch-domein op basis van het adres
+ * in de klantomgeving: ophea → ophea@stitchfashionerp.com.
  */
 export function senderAddress(defaultAddress: string, slug: string) {
   const domain = defaultAddress.split("@")[1] ?? "";
@@ -46,7 +50,7 @@ export function accountMailConfigured() {
 }
 
 export async function loadBranding(organizationId: string | null): Promise<Branding> {
-  const fallback: Branding = { name: "STiTch", slug: "", hasLogo: false, replyTo: "" };
+  const fallback: Branding = { name: "STiTch", slug: "", hasLogo: false, replyTo: "", fromName: "", fromAddress: "" };
   if (!organizationId) return fallback;
 
   const admin = getAdminClient();
@@ -71,6 +75,8 @@ export async function loadBranding(organizationId: string | null): Promise<Brand
     slug: portal?.enabled ? text(portal?.slug) : "",
     hasLogo: text(company.logoDataUrl).startsWith("data:image/"),
     replyTo: text(company.emailReplyTo) || text(company.email),
+    fromName: text(company.emailFromName),
+    fromAddress: text(company.emailFromAddress).includes("@") ? text(company.emailFromAddress) : "",
   };
 }
 
@@ -248,7 +254,9 @@ export async function sendAccountMail(options: {
     method: "POST",
     headers: { Authorization: `Bearer ${config.apiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      from: `${branding.name.replace(/[<>"]/g, "")} <${senderAddress(config.address, branding.slug)}>`,
+      from: `${(branding.fromName || branding.name).replace(/[<>"]/g, "")} <${
+        branding.fromAddress || senderAddress(config.address, branding.slug)
+      }>`,
       reply_to: branding.replyTo || undefined,
       to: [options.email],
       subject: mail.subject,
