@@ -1,23 +1,32 @@
-import { createClient as createSupabase } from "@supabase/supabase-js";
+import { getAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Het logo van een bedrijf als afbeelding, voor mails en de inlogpagina.
- * Openbaar: het logo staat ook op de openbare inlogpagina van dat bedrijf.
+ * Het logo van een bedrijf voor de klantomgeving en de mails (donkere
+ * achtergrond): eerst het aparte klantomgevingslogo, anders het gewone
+ * bedrijfslogo. Openbaar: het logo staat ook op de openbare inlogpagina.
  * Mailprogramma's tonen geen ingebedde (data:) afbeeldingen, daarom dit adres.
  */
 export async function GET(_: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   if (!/^[a-z0-9][a-z0-9-]{1,39}$/.test(slug)) return new Response(null, { status: 404 });
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  if (!url || !key) return new Response(null, { status: 404 });
-
-  const supabase = createSupabase(url, key, { auth: { persistSession: false } });
-  const { data } = await supabase.rpc("portal_branding", { p_slug: slug });
-  const logo = String((data as { logo?: string } | null)?.logo ?? "");
+  const admin = getAdminClient();
+  const { data: portal } = await admin
+    .from("portal_settings")
+    .select("organization_id")
+    .eq("slug", slug)
+    .eq("enabled", true)
+    .maybeSingle();
+  if (!portal?.organization_id) return new Response(null, { status: 404 });
+  const { data: settings } = await admin
+    .from("company_settings")
+    .select("settings")
+    .eq("organization_id", portal.organization_id)
+    .maybeSingle();
+  const company = (((settings?.settings ?? {}) as Record<string, unknown>).company ?? {}) as Record<string, unknown>;
+  const logo = String(company.portalLogoDataUrl || company.logoDataUrl || "");
 
   const match = /^data:(image\/(?:png|jpeg|jpg|gif|webp|svg\+xml));base64,(.+)$/.exec(logo);
   if (!match) return new Response(null, { status: 404 });
