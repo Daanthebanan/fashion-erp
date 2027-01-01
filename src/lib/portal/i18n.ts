@@ -59,6 +59,12 @@ const nl = {
   viewOrder: "Bekijk de order",
   errorEmpty: "Je winkelmand is leeg.",
   termsAccept: "Ik ga akkoord met de",
+  availability: "Levering",
+  allAvailability: "Alles",
+  inStockLabel: "Op voorraad",
+  preOrderLabel: "Pre-order",
+  preOrderExpected: "Pre-order · verwacht {date}",
+  preOrderNote: "Nog niet binnen. We leveren zodra het binnen is, rond {date}.",
   signerName: "Naam ondertekenaar",
   signature: "Handtekening",
   signatureHint: "Teken hier met je muis, vinger of pen.",
@@ -246,6 +252,12 @@ const en: Record<PortalTextKey, string> = {
   viewOrder: "View the order",
   errorEmpty: "Your cart is empty.",
   termsAccept: "I agree to the",
+  availability: "Delivery",
+  allAvailability: "All",
+  inStockLabel: "In stock",
+  preOrderLabel: "Pre-order",
+  preOrderExpected: "Pre-order · expected {date}",
+  preOrderNote: "Not in yet. We deliver as soon as it arrives, around {date}.",
   signerName: "Name of signatory",
   signature: "Signature",
   signatureHint: "Sign here with your mouse, finger or pen.",
@@ -413,4 +425,12 @@ export function formatDate(value: string | null | undefined, language: PortalLan
 export function orderStatusLabel(status: string, t: Translate) {
   const key = `status${status}` as PortalTextKey;
   return key in nl ? t(key) : status;
+}
+
+/** Maand en jaar, bijv. "feb 2027" / "Feb 2027". */
+export function formatMonth(value: string | null | undefined, language: PortalLanguage) {
+  if (!value) return "";
+  return new Intl.DateTimeFormat(language === "en" ? "en-GB" : "nl-NL", { month: "short", year: "numeric" }).format(
+    new Date(`${value.slice(0, 10)}T12:00:00`),
+  );
 }

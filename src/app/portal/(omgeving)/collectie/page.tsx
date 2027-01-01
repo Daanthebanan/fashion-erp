@@ -6,7 +6,7 @@ import {
   loadPortalProfile,
   requirePortalCustomer,
 } from "@/lib/portal/server";
-import { formatMoney } from "@/lib/portal/i18n";
+import { formatMoney, formatMonth } from "@/lib/portal/i18n";
 import styles from "../../portal-app.module.css";
 
 function matches(text: string, query: string) {
@@ -27,6 +27,7 @@ export default async function PortalCollectionPage({
     categorie?: string;
     kleur?: string;
     merk?: string;
+    levering?: string;
   }>;
 }) {
   const params = await searchParams;
@@ -64,6 +65,14 @@ export default async function PortalCollectionPage({
         almostSoldOut:
           soldOutCount < variants.length &&
           variants.reduce((sum, variant) => sum + (variant.soldOut ? 0 : variant.available), 0) <= 6,
+        // Op voorraad: er ligt nu al iets. Pre-order: besteld, nog niet binnen.
+        inStock: variants.some((variant) => variant.inStock > 0),
+        preOrder: variants.some((variant) => variant.preOrder && !variant.soldOut),
+        expectedDate:
+          variants
+            .filter((variant) => variant.preOrder && variant.expectedDate)
+            .map((variant) => variant.expectedDate as string)
+            .sort()[0] ?? null,
       };
     });
   });
@@ -88,10 +97,12 @@ export default async function PortalCollectionPage({
   const collection = String(params.collectie ?? "");
   const category = String(params.categorie ?? "");
   const color = String(params.kleur ?? "");
+  const delivery = params.levering === "voorraad" || params.levering === "preorder" ? params.levering : "";
   const brand = String(params.merk ?? "");
 
   const visible = tiles.filter(
-    ({ article: item, color: tileColor }) =>
+    ({ article: item, color: tileColor, inStock, preOrder }) =>
+      (!delivery || (delivery === "voorraad" ? inStock : preOrder)) &&
       (!query || matches(`${item.code} ${item.name} ${tileColor}`, query)) &&
       (!collection || item.collection === collection) &&
       (!category || item.category === category) &&
@@ -157,6 +168,14 @@ export default async function PortalCollectionPage({
             ))}
           </select>
         </label>
+        <label>
+          {t("availability")}
+          <select className={styles.select} name="levering" defaultValue={delivery}>
+            <option value="">{t("allAvailability")}</option>
+            <option value="voorraad">{t("inStockLabel")}</option>
+            <option value="preorder">{t("preOrderLabel")}</option>
+          </select>
+        </label>
         <button className={styles.button} type="submit">
           {t("search")}
         </button>
@@ -192,6 +211,15 @@ export default async function PortalCollectionPage({
                     {t("partlySoldOut")}
                   </span>
                 ) : null}
+                {!tile.soldOut && (tile.inStock || tile.preOrder) && (
+                  <span className={`${styles.stockBadge} ${tile.inStock ? styles.stockIn : styles.stockPre}`}>
+                    {tile.inStock
+                      ? t("inStockLabel")
+                      : tile.expectedDate
+                        ? `${t("preOrderLabel")} · ${formatMonth(tile.expectedDate, language)}`
+                        : t("preOrderLabel")}
+                  </span>
+                )}
               </div>
               <div className={styles.tileBody}>
                 <span className={styles.tileCode}>

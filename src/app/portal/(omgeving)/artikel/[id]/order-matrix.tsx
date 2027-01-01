@@ -11,6 +11,10 @@ type Variant = {
   available: number;
   soldOut: boolean;
   price: number;
+  inStock: number;
+  preOrder: boolean;
+  /** Bijv. "feb 2027" (al opgemaakt). */
+  expected: string;
 };
 
 type Texts = {
@@ -23,6 +27,9 @@ type Texts = {
   toCart: string;
   addedShort: string;
   chooseQuantity: string;
+  delivery: string;
+  inStock: string;
+  preOrder: string;
 };
 
 /**
@@ -147,6 +154,25 @@ export function OrderMatrix({
                 return (
                   <td key={size} className={styles.muted}>
                     {variant && !variant.soldOut ? variant.available : ""}
+                  </td>
+                );
+              })}
+            </tr>
+            <tr>
+              <td className={styles.muted}>{texts.delivery}</td>
+              {sizes.map((size) => {
+                const variant = variants.find((item) => item.size === size);
+                if (!variant || variant.soldOut) return <td key={size} />;
+                // Ligt er iets, dan "op voorraad"; alleen besteld: pre-order.
+                const inStock = variant.inStock > 0;
+                return (
+                  <td key={size}>
+                    <span className={`${styles.stockTag} ${inStock ? styles.stockIn : styles.stockPre}`}>
+                      {inStock ? texts.inStock : texts.preOrder}
+                    </span>
+                    {!inStock && variant.expected && (
+                      <span className={styles.stockWhen}>{variant.expected}</span>
+                    )}
                   </td>
                 );
               })}

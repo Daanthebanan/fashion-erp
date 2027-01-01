@@ -161,6 +161,12 @@ type CatalogVariantRow = {
   soldOut: boolean;
   /** Vanaf migratie 202701020006; ontbreekt het, dan tellen alle varianten. */
   purchased?: boolean;
+  /** Vanaf migratie 202701020011: nu al vrij op voorraad (afgetopt zoals available). */
+  inStock?: number;
+  /** Er is ook besteld-maar-nog-niet-binnen beschikbaar. */
+  preOrder?: boolean;
+  /** Verwachte binnenkomst van de pre-order (jjjj-mm-dd). */
+  expectedDate?: string | null;
 };
 
 type CatalogRow = {
@@ -194,6 +200,11 @@ export type PortalVariant = {
   price: number;
   available: number;
   soldOut: boolean;
+  /** Stuks die nu al op voorraad liggen. */
+  inStock: number;
+  /** Nog niet binnen, wel te bestellen (pre-order). */
+  preOrder: boolean;
+  expectedDate: string | null;
 };
 
 export type PortalArticle = {
@@ -295,6 +306,10 @@ export async function loadPortalCatalog(
       price: priceFor(row.id, variant.id, Number(variant.basePrice ?? row.basePrice) || 0),
       available: Math.max(0, Number(variant.available) || 0),
       soldOut: Boolean(variant.soldOut),
+      // Zonder migratie 0011: alles wat beschikbaar is telt als voorraad.
+      inStock: Math.max(0, Number(variant.inStock ?? variant.available) || 0),
+      preOrder: variant.preOrder === true,
+      expectedDate: variant.preOrder === true ? variant.expectedDate ?? null : null,
     }));
     const prices = variants.map((variant) => variant.price);
     const soldOutCount = variants.filter((variant) => variant.soldOut).length;
