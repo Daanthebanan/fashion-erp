@@ -15,6 +15,7 @@ import {
 
 import {
   deriveCategoryFromProductType,
+  getCollectionArticleCode,
   getColors,
   resolveBrandName,
 } from "@/lib/master-data";
@@ -158,9 +159,12 @@ export function generateArticleNumber({
   productTypeCode?: string;
   existingCodes?: string[];
 }) {
-  const seasonPart = cleanCodePart(collectionCode ?? "", 4) || "XXXX";
   const typePart = cleanCodePart(productTypeCode ?? "", 2) || "XX";
-  const prefix = `${seasonPart}${typePart}`;
+  // Nieuwe opbouw: soort · korte collectiecode · volgnummer (bijv. 02S743),
+  // zodat het seizoen niet vooraan staat. Zonder korte code de oude opbouw.
+  const shortCode = getCollectionArticleCode(collectionCode ?? "");
+  const seasonPart = cleanCodePart(collectionCode ?? "", 4) || "XXXX";
+  const prefix = shortCode ? `${typePart}${shortCode}` : `${seasonPart}${typePart}`;
 
   const usedCodes = [
     ...getStoredProducts().map((product) => product.code),
@@ -218,8 +222,10 @@ export function generateSku(
   colorCode: string,
   size: string,
 ) {
+  // Met een korte collectiecode zit de collectie al in het artikelnummer;
+  // dan niet nog eens de seizoenscode vooraan in de SKU.
   return [
-    cleanCodePart(collection, 5),
+    getCollectionArticleCode(collection) ? "" : cleanCodePart(collection, 5),
     cleanCodePart(productCode, 10),
     cleanCodePart(colorCode, 6),
     cleanCodePart(size, 4),

@@ -77,12 +77,8 @@ export default async function PortalArticlePage({
                 <dd>{formatMoney(article.recommendedRetailPrice, language)}</dd>
               </>
             )}
-            {article.collection && (
-              <>
-                <dt>{t("collection")}</dt>
-                <dd>{article.collection}</dd>
-              </>
-            )}
+            {/* De collectie (seizoen) tonen we klanten bewust niet: voorraad uit
+                een vorig seizoen moet er niet oud uitzien. */}
             {article.category && (
               <>
                 <dt>{t("category")}</dt>

@@ -975,7 +975,8 @@ function groupSalesLines(
         productCode: first.productCode,
         productName: first.productName,
         brand: product?.brand ?? "",
-        season: getProductSeason(product),
+        // Seizoen niet op documenten voor klanten: oude voorraad mag er niet oud uitzien.
+        season: "",
         color: first.color,
         colorCode: getBlockColorCode(
           product,
@@ -1125,7 +1126,8 @@ function groupDeliveryLines(
       productCode: first.product_code,
       productName: first.product_name,
       brand: product?.brand ?? "",
-      season: getProductSeason(product),
+      // Seizoen niet op documenten voor klanten: oude voorraad mag er niet oud uitzien.
+      season: "",
       color: first.color,
       colorCode: getBlockColorCode(
         product,
@@ -1581,7 +1583,8 @@ async function getInvoiceDefinition(
           productCode: first.productCode,
           productName: first.productName,
           brand: product?.brand ?? "",
-          season: getProductSeason(product),
+          // Seizoen niet op documenten voor klanten: oude voorraad mag er niet oud uitzien.
+          season: "",
           color: first.color,
           colorCode: getBlockColorCode(
             product,
@@ -1765,7 +1768,8 @@ function getCreditNoteDefinition(
           productCode: first.productCode,
           productName: first.productName,
           brand: product?.brand ?? "",
-          season: getProductSeason(product),
+          // Seizoen niet op documenten voor klanten: oude voorraad mag er niet oud uitzien.
+          season: "",
           color: first.color,
           colorCode: getBlockColorCode(
             product,
@@ -2697,11 +2701,14 @@ function drawArticleBlock(
     y + (showImage ? 13 : 9),
   );
 
-  pdf.text(
-    `${isEnglish ? "Season" : "Seizoen"}: ${block.season || "—"}`,
-    showImage ? productTextX : 95,
-    y + (showImage ? 18 : 9),
-  );
+  // Alleen op de inkooporder (naar de fabrikant); niet op documenten voor klanten.
+  if (block.season) {
+    pdf.text(
+      `${isEnglish ? "Season" : "Seizoen"}: ${block.season}`,
+      showImage ? productTextX : 95,
+      y + (showImage ? 18 : 9),
+    );
+  }
 
   if (block.notProduced) {
     pdf.setFont("helvetica", "bold");

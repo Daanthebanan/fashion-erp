@@ -66,6 +66,12 @@ export type Collection = MasterDataItem & {
   status: CollectionStatus;
   startDate: string;
   endDate: string;
+  /**
+   * Korte code in het artikelnummer, bijv. "S7" voor SS27. Zo staat de
+   * collectie verstopt in het nummer (soort · korte code · volgnummer) en
+   * lijkt een artikel uit een vorig seizoen niet oud voor klanten.
+   */
+  articleCode?: string;
 };
 
 export const masterDataLabels: Record<MasterDataEntity, string> = {
@@ -865,6 +871,16 @@ export const getCountries = () => getMasterDataItems("countries").map(toNamedMas
 
 export const getColors = () => getMasterDataItems("colorFamilies", true).map(toNamedMasterData);
 
+
+/** De korte artikelcode van een collectie (op code of naam), of "". */
+export function getCollectionArticleCode(collection: string) {
+  const wanted = collection.trim().toLowerCase();
+  if (!wanted) return "";
+  const found = getCollections().find(
+    (item) => item.code.trim().toLowerCase() === wanted || item.name.trim().toLowerCase() === wanted,
+  );
+  return String(found?.articleCode ?? "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
+}
 
 export function resolveColor(
   colorName: string,

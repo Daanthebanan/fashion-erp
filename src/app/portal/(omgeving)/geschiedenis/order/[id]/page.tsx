@@ -133,11 +133,6 @@ export default async function PortalOrderPage({
                     {t("brand")}: {article.brand}
                   </span>
                 )}
-                {article?.collection && (
-                  <span className={cart.cartMeta}>
-                    {t("collection")}: {article.collection}
-                  </span>
-                )}
                 {isOpen && (
                   <span className={`${cart.cartMeta} ${styles.status}`}>
                     {waiting.length ? (
