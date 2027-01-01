@@ -8,9 +8,19 @@ import {
 
 const publicPaths = ["/login", "/auth/callback", "/auth/confirm"];
 
+// De orderportal: een klant zonder account opent een orderbevestiging via
+// de link en de code uit de mail. Alleen de routes met een token zijn
+// openbaar; een link maken (/api/customer-portal) vraagt wel een inlog.
+const publicPatterns = [
+  /^\/portal\/order\/[^/]+$/,
+  /^\/api\/customer-portal\/[^/]+\/(verify|pdf|status|approve)$/,
+];
+
 function isPublicPath(pathname: string) {
-  return publicPaths.some(
-    (path) => pathname === path || pathname.startsWith(`${path}/`),
+  return (
+    publicPaths.some(
+      (path) => pathname === path || pathname.startsWith(`${path}/`),
+    ) || publicPatterns.some((pattern) => pattern.test(pathname))
   );
 }
 

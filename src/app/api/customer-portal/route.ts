@@ -8,6 +8,7 @@ import {
   hashValue,
   savePortalRecord,
 } from "@/lib/customer-portal-store";
+import { AccessError, getAccess, requireInternal } from "@/lib/auth/access";
 import type {
   CustomerPortalRecord,
   PortalCompanySnapshot,
@@ -28,6 +29,9 @@ export async function POST(
   request: Request,
 ) {
   try {
+    const access = await getAccess();
+    requireInternal(access);
+
     const body =
       (await request.json()) as RequestBody;
 
@@ -92,7 +96,11 @@ export async function POST(
       approval: null,
     };
 
-    await savePortalRecord(record);
+    await savePortalRecord(record, {
+      supabase: access.supabase,
+      organizationId: access.organizationId,
+      userId: access.userId,
+    });
 
     const origin = new URL(
       request.url,
@@ -112,7 +120,7 @@ export async function POST(
             ? error.message
             : "Aanmaken is mislukt.",
       },
-      { status: 500 },
+      { status: error instanceof AccessError ? error.status : 500 },
     );
   }
 }
