@@ -40,6 +40,7 @@ import {
   getCollections,
   getColors,
   getSizes,
+  resolveBrandName,
   type NamedMasterData,
 } from "@/lib/master-data";
 import { fetchSuppliers, type Supplier } from "@/lib/suppliers";
@@ -210,27 +211,10 @@ export function ArticleForm({
       : "",
   );
 
-  function isSameBrand(item: NamedMasterData, value: string) {
-    const normalized = value.trim().toLowerCase();
-    return (
-      normalized !== "" &&
-      (item.name.trim().toLowerCase() === normalized ||
-        item.code.trim().toLowerCase() === normalized)
-    );
-  }
-
-  // Staat op het artikel "Ophea" en in Stamgegevens "OPHEA", dan is dat
-  // hetzelfde merk. De schrijfwijze van het artikel blijft staan: die gaat ook
-  // naar Shopify en mag niet ongemerkt veranderen door iets anders op te slaan.
-  const originalBrand = initialProduct?.brand.trim() ?? "";
-  function brandOptionValue(item: NamedMasterData) {
-    return isSameBrand(item, originalBrand) ? originalBrand : item.name;
-  }
-
   const brandIsUnknown =
     brandOptions !== null &&
     brand !== "" &&
-    !brandOptions.some((item) => isSameBrand(item, brand));
+    !brandOptions.some((item) => item.name === brand);
 
   function parseNumber(value: string) {
     return Number(value.replace(",", ".")) || 0;
@@ -414,9 +398,13 @@ export function ArticleForm({
 
     const activeBrands = getBrands().filter((item) => item.isActive);
     setBrandOptions(activeBrands);
-    if (!initialProduct && activeBrands.length === 1) {
-      setBrand((current) => current || activeBrands[0].name);
-    }
+    // "Ophea" op het artikel en "OPHEA" in Stamgegevens is hetzelfde merk.
+    setBrand((current) => {
+      if (current) return resolveBrandName(current);
+      return !initialProduct && activeBrands.length === 1
+        ? activeBrands[0].name
+        : "";
+    });
 
     setCollection(
       (current) =>
@@ -928,7 +916,7 @@ export function ArticleForm({
                   {(brandOptions ?? []).map((item) => (
                     <option
                       key={item.id}
-                      value={brandOptionValue(item)}
+                      value={item.name}
                     >
                       {item.name}
                     </option>

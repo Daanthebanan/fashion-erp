@@ -47,7 +47,7 @@ export function MasterSelect({
   const selectedLabel =
     selectedItem && valueField === "code" && selectedItem.code
       ? `${selectedItem.code} – ${selectedItem.name}`
-      : value;
+      : (selectedItem?.name ?? value);
 
   function reload() {
     const next = getMasterDataItems(entity);

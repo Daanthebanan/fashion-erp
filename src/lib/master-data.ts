@@ -761,6 +761,22 @@ function toNamedMasterData(item: MasterDataItem): NamedMasterData {
 
 export const getBrands = () => getMasterDataItems("brands").map(toNamedMasterData);
 
+/**
+ * De schrijfwijze van een merk volgens Stamgegevens: "ophea" wordt "OPHEA".
+ * Een merk dat daar niet (actief) in staat, komt ongewijzigd terug.
+ */
+export function resolveBrandName(value: string) {
+  const normalized = value.trim().toLowerCase();
+  if (!normalized) return "";
+  return (
+    getBrands().find(
+      (item) =>
+        item.name.trim().toLowerCase() === normalized ||
+        item.code.trim().toLowerCase() === normalized,
+    )?.name ?? value.trim()
+  );
+}
+
 export const getSuppliers = (): Supplier[] =>
   getMasterDataItems("suppliers", true).map((item, index) => {
     const stored = item as MasterDataItem & Partial<Supplier>;

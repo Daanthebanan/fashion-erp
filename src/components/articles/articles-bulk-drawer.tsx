@@ -2,6 +2,7 @@
 
 import { useState, type ChangeEvent } from "react";
 import type { ProductStatus } from "@/lib/articles";
+import { getBrands } from "@/lib/master-data";
 
 export type ArticlesBulkChanges = {
   collection?: string;
@@ -113,7 +114,7 @@ export function ArticlesBulkDrawer({
         changes.collection = value;
       }
 
-      if (key === "brand") {
+      if (key === "brand" && value) {
         changes.brand = value;
       }
 
@@ -329,6 +330,28 @@ export function ArticlesBulkDrawer({
                       <option value="Inactief">
                         Gearchiveerd
                       </option>
+                    </select>
+                  ) : key === "brand" ? (
+                    <select
+                      disabled={!active}
+                      value={values[key] ?? ""}
+                      onChange={(event) =>
+                        updateValue(key, event)
+                      }
+                      style={inputStyle}
+                    >
+                      <option value="">
+                        Kies merk
+                      </option>
+
+                      {getBrands().map((item) => (
+                        <option
+                          key={item.id}
+                          value={item.name}
+                        >
+                          {item.name}
+                        </option>
+                      ))}
                     </select>
                   ) : key === "collection" ? (
                     <select

@@ -16,6 +16,7 @@ import {
 import {
   deriveCategoryFromProductType,
   getColors,
+  resolveBrandName,
 } from "@/lib/master-data";
 
 export type ProductStatus = "Actief" | "Concept" | "Inactief";
@@ -255,6 +256,9 @@ function normalizePricingInput(
 
   return {
     ...input,
+    // Eén schrijfwijze per merk, hoe het artikel ook wordt opgeslagen (scherm,
+    // bulk of import). Anders ontstaan er in Shopify meerdere merken.
+    brand: resolveBrandName(input.brand ?? ""),
     // De categorie volgt altijd uit de soort van het producttype.
     category:
       deriveCategoryFromProductType(input.garmentType) ?? input.category,
