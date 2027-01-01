@@ -884,3 +884,33 @@
   background: #e8860c;
   color: #ffffff;
 }
+
+/* Filterbalk: velden, keuzelijsten en knop even hoog en op één lijn
+   (Safari maakt een gewone keuzelijst anders lager dan een invoerveld). */
+.filters .input,
+.filters .select,
+.filters .button {
+  box-sizing: border-box;
+  height: 38px;
+  margin: 0;
+  line-height: 20px;
+}
+
+.filters .select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 32px;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'><path d='M1 1l4 4 4-4' stroke='%235f6b7a' stroke-width='1.5' fill='none' stroke-linecap='round'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+}
+
+.filters label {
+  flex: 1 1 180px;
+}
+
+.filters .input,
+.filters .select {
+  width: 100%;
+  min-width: 0;
+}
