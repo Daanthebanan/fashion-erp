@@ -189,6 +189,19 @@ export function getVariantKey(color: string, size: string) {
   return `${color}__${size}`;
 }
 
+function normalizeVariantPart(value: string) {
+  return String(value ?? "").toLowerCase().replace(/\s+/g, "");
+}
+
+// Sleutel voor het terugvinden van een bestaande variant, zonder verschil in
+// hoofdletters of spaties.
+function getLooseVariantKey(color: string, size: string) {
+  return getVariantKey(
+    normalizeVariantPart(color),
+    normalizeVariantPart(size),
+  );
+}
+
 function getColorCode(color: string) {
   return (
     getColors().find(
@@ -279,12 +292,51 @@ export function generateVariants(
   input: ProductInput,
   existingVariants: ProductVariant[] = [],
 ): ProductVariant[] {
-  const existingByKey = new Map(
-    existingVariants.map((variant) => [
-      getVariantKey(variant.color, variant.size),
-      variant,
-    ]),
-  );
+  // Zoek bestaande varianten eerst op exacte kleur+maat, en anders op
+  // kleur+maat zonder verschil in hoofdletters of spaties. Zo blijft een
+  // echte variant ("Army Light Green") met zijn id en kleurcode behouden als
+  // de kleurenlijst van het artikel "Army light green" zegt, in plaats van
+  // dat er een nepvariant met een automatische code ontstaat.
+  const existingByKey = new Map<string, ProductVariant>();
+  const existingByLooseKey = new Map<string, ProductVariant>();
+
+  for (const variant of existingVariants) {
+    const exactKey = getVariantKey(variant.color, variant.size);
+    const looseKey = getLooseVariantKey(variant.color, variant.size);
+    if (!existingByKey.has(exactKey)) existingByKey.set(exactKey, variant);
+    if (!existingByLooseKey.has(looseKey)) {
+      existingByLooseKey.set(looseKey, variant);
+    }
+  }
+
+  const usedExisting = new Set<ProductVariant>();
+
+  function findExisting(color: string, size: string) {
+    const candidates = [
+      existingByKey.get(getVariantKey(color, size)),
+      existingByLooseKey.get(getLooseVariantKey(color, size)),
+    ];
+
+    const match = candidates.find(
+      (candidate) => candidate && !usedExisting.has(candidate),
+    );
+
+    if (match) usedExisting.add(match);
+    return match;
+  }
+
+  // Kleurcode die een bestaande variant van dezelfde kleur al heeft. Een
+  // nieuwe maat in een bestaande kleur krijgt zo dezelfde echte code.
+  function findExistingColorCode(color: string) {
+    const looseColor = normalizeVariantPart(color);
+    return existingVariants
+      .find(
+        (variant) =>
+          normalizeVariantPart(variant.color) === looseColor &&
+          String(variant.colorCode ?? "").trim(),
+      )
+      ?.colorCode?.trim();
+  }
 
   const requestedVariants: NonNullable<ProductInput["importedVariants"]> =
     input.importedVariants?.length
@@ -303,7 +355,12 @@ export function generateVariants(
     const color = requested.color;
     const size = requested.size;
     const key = getVariantKey(color, size);
-    const existing = existingByKey.get(key);
+    const existing = findExisting(color, size);
+    const colorCode =
+      requested.colorCode ??
+      existing?.colorCode ??
+      findExistingColorCode(color) ??
+      getColorCode(color);
 
     return {
       id:
@@ -316,14 +373,11 @@ export function generateVariants(
         generateSku(
           input.collection,
           input.code,
-          getColorCode(color),
+          colorCode,
           size,
         ),
       color,
-      colorCode:
-        requested.colorCode ??
-        existing?.colorCode ??
-        getColorCode(color),
+      colorCode,
       size,
       ean: requested.ean || existing?.ean,
       supplierVariantCode:
