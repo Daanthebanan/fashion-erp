@@ -54,7 +54,11 @@ export async function sendAgentOrderConfirmation(options: {
     ]);
     const customerProfile = ((customer?.profile ?? {}) as Row) ?? {};
     // Orderadres van de klant (zoals op de order), anders het gewone e-mailadres.
-    const to = String(profile.orderEmail || customerProfile.orderEmail || customer?.email || profile.email || "").trim();
+    // Wie bestelde in de klantomgeving (als de order daarvandaan komt).
+    const placedBy = String(profile.placedBy ?? "").trim();
+    const to = String(
+      profile.orderEmail || customerProfile.orderEmail || customer?.email || profile.email || placedBy || "",
+    ).trim();
     const orderCc = String(profile.orderCc || customerProfile.orderCc || "").trim();
 
     const groups = new Map<string, { code: string; name: string; color: string; sizes: string[]; pieces: number; amount: number }>();
@@ -86,7 +90,8 @@ export async function sendAgentOrderConfirmation(options: {
       origin: options.origin,
       to,
       cc: company.to,
-      ccExtra: [options.viaAgent === false ? "" : options.agentEmail, orderCc],
+      // De besteller uit de klantomgeving krijgt hem altijd, ook als er een ander klantadres is.
+      ccExtra: [options.viaAgent === false ? "" : options.agentEmail, orderCc, placedBy],
       bcc: company.bcc,
       language: String(customer?.language ?? customerProfile.language ?? "").toLowerCase().startsWith("en") ? "en" : "nl",
       portalLink: false,
