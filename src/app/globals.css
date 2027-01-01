@@ -2214,3 +2214,25 @@ body:has(.sidebar-collapsed) .app-main {
   font-size: 17px;
   font-weight: 400;
 }
+
+/* Voortgangsbalk tijdens een Shopify-sync (Instellingen > Shopify). */
+.sync-progress {
+  position: relative;
+  height: 4px;
+  margin-top: 10px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--border);
+}
+.sync-progress span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 30%;
+  border-radius: 2px;
+  background: var(--primary, #1d4ed8);
+  animation: sync-progress 1.4s ease-in-out infinite;
+}
+@keyframes sync-progress {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(340%); }
+}

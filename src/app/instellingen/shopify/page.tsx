@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { PageHeader } from "@/components/ui/page-header";
 import type { SyncResult } from "@/lib/shopify/sync";
 
@@ -25,6 +25,8 @@ type Status = {
     status: string;
     summary: Record<string, number | string | null>;
     started_at: string;
+    finished_at: string | null;
+    errors: string[];
   }>;
   runsError: string | null;
 };
@@ -49,6 +51,33 @@ function formatDate(value: string) {
   );
 }
 
+const kindLabels = { products: "artikelen", inventory: "voorraad" } as const;
+
+function formatTime(value: Date) {
+  return new Intl.DateTimeFormat("nl-NL", { timeStyle: "short" }).format(value);
+}
+
+/** Korte uitkomst voor de melding na een run: alleen wat er gebeurde. */
+function outcomeText(result: SyncResult) {
+  const s = result.summary;
+  const parts =
+    result.kind === "products"
+      ? [
+          [s.update, "bijgewerkt"],
+          [s.create, "aangemaakt"],
+          [s.reactivate, "weer actief"],
+          [s.draft, "naar concept"],
+          [s.skip, "overgeslagen"],
+        ]
+      : [
+          [s.changes, "voorraad gewijzigd"],
+          [s.forSale, "te koop"],
+        ];
+  const shown = parts.filter(([count]) => Number(count) > 0).map(([count, label]) => `${count} ${label}`);
+  shown.push(`${s.errors ?? 0} fouten`);
+  return shown.join(" · ");
+}
+
 function summaryText(kind: string, summary: Record<string, number | string | null>) {
   if (kind === "products") {
     return `${summary.create ?? 0} nieuw, ${summary.update ?? 0} bijwerken, ${summary.reactivate ? `${summary.reactivate} weer actief, ` : ""}${summary.draft ?? 0} naar concept, ${summary.skip ?? 0} overgeslagen${summary.errors ? `, ${summary.errors} fouten` : ""}`;
@@ -71,6 +100,17 @@ export default function ShopifySettingsPage() {
   // Een echte run vraagt eerst om bevestiging in de pagina zelf (geen
   // browser-pop-up, die werkt niet overal).
   const [confirming, setConfirming] = useState<"products" | "inventory" | null>(null);
+  // Voortgang: seconden sinds de start, zodat zichtbaar is dat de sync loopt.
+  const [startedAt, setStartedAt] = useState<number | null>(null);
+  const [elapsed, setElapsed] = useState(0);
+  const [finishedAt, setFinishedAt] = useState<Date | null>(null);
+  const outcomeRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (startedAt === null) return;
+    const timer = window.setInterval(() => setElapsed(Math.round((Date.now() - startedAt) / 1000)), 1000);
+    return () => window.clearInterval(timer);
+  }, [startedAt]);
 
   const loadStatus = useCallback(async () => {
     setStatus(await fetchStatus());
@@ -94,6 +134,10 @@ export default function ShopifySettingsPage() {
     setConfirming(null);
     setBusy(`${kind}-${dryRun ? "dry" : "live"}`);
     setError("");
+    setResult(null);
+    setFinishedAt(null);
+    setElapsed(0);
+    setStartedAt(Date.now());
     try {
       const response = await fetch("/api/shopify/sync", {
         method: "POST",
@@ -103,15 +147,23 @@ export default function ShopifySettingsPage() {
       const body = await response.json();
       if (!response.ok) throw new Error(body.error ?? "Synchroniseren mislukt.");
       setResult(body);
+      setFinishedAt(new Date());
       await loadStatus();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
+      setFinishedAt(new Date());
     } finally {
       setBusy("");
+      setStartedAt(null);
+      window.setTimeout(() => outcomeRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50);
     }
   }
 
   const connected = Boolean(status?.connection.ok);
+  const lastReal = (kind: "products" | "inventory") =>
+    status?.runs.find((item) => item.kind === kind && !item.dry_run) ?? null;
+  const busyKind = busy.startsWith("products") ? "products" : "inventory";
+  const busyDry = busy.endsWith("dry");
 
   return (
     <div>
@@ -133,7 +185,9 @@ export default function ShopifySettingsPage() {
           <p>Laden…</p>
         ) : !status.configured ? (
           <p>
-            Nog niet ingesteld. Ontbrekend in <code>.env.local</code>: {status.missing.join(", ")}.
+            Nog niet ingesteld: de knoppen werken pas als deze sleutels er zijn. Ontbrekend:{" "}
+            {status.missing.join(", ")}. Lokaal in <code>.env.local</code>, op de live site in Vercel
+            (Settings → Environment Variables), daarna opnieuw deployen.
           </p>
         ) : connected ? (
           <div style={{ display: "grid", gap: 4, fontSize: 12 }}>
@@ -219,6 +273,89 @@ export default function ShopifySettingsPage() {
             </div>
           </div>
         ) : null}
+
+        {busy ? (
+          <div
+            role="status"
+            style={{
+              marginTop: 12,
+              padding: 12,
+              border: "1px solid var(--border)",
+              borderRadius: 4,
+              fontSize: 12,
+            }}
+          >
+            <strong>
+              {busyDry ? "Proefrun" : "Synchroniseren"} {kindLabels[busyKind]} bezig… {elapsed} s
+            </strong>
+            <div style={{ marginTop: 6, color: "var(--text-secondary)" }}>
+              STiTch leest de artikelen, vergelijkt ze met Shopify
+              {busyDry ? " en laat zien wat er zou veranderen." : " en schrijft de wijzigingen weg."} Dit
+              duurt meestal een halve tot twee minuten. Laat deze pagina open.
+            </div>
+            <div className="sync-progress" aria-hidden="true">
+              <span />
+            </div>
+          </div>
+        ) : null}
+
+        {!busy && finishedAt ? (
+          <div
+            ref={outcomeRef}
+            role="status"
+            style={{
+              marginTop: 12,
+              padding: 12,
+              borderRadius: 4,
+              fontSize: 12,
+              border: `1px solid ${error || result?.status === "failed" ? "var(--danger)" : result?.status === "partial" ? "var(--warning)" : "var(--success)"}`,
+              background: error || result?.status === "failed" ? "var(--danger-light)" : result?.status === "partial" ? "var(--warning-light)" : "var(--success-light)",
+            }}
+          >
+            {result ? (
+              <>
+                <strong>
+                  {result.dryRun ? "Proefrun" : "Synchronisatie"} {kindLabels[result.kind]}{" "}
+                  {(statusLabels[result.status] ?? result.status).toLowerCase()} om {formatTime(finishedAt)}
+                </strong>
+                <div style={{ marginTop: 4 }}>{outcomeText(result)}</div>
+                {result.dryRun ? (
+                  <div style={{ marginTop: 4, color: "var(--text-secondary)" }}>
+                    Dit was een proefrun: in Shopify is niets veranderd.
+                  </div>
+                ) : null}
+              </>
+            ) : (
+              <strong>Mislukt om {formatTime(finishedAt)}: {error}</strong>
+            )}
+          </div>
+        ) : null}
+
+        <div style={{ marginTop: 12, fontSize: 12, color: "var(--text-secondary)", display: "grid", gap: 2 }}>
+          {(["products", "inventory"] as const).map((kind) => {
+            const last = lastReal(kind);
+            return (
+              <div key={kind}>
+                Laatste echte sync {kindLabels[kind]}:{" "}
+                {last ? (
+                  <>
+                    {formatDate(last.started_at)} · {(statusLabels[last.status] ?? last.status).toLowerCase()} ·{" "}
+                    {summaryText(last.kind, last.summary ?? {})}
+                    {last.errors.length ? (
+                      <ul style={{ margin: "4px 0 0", paddingLeft: 18, color: "var(--danger)" }}>
+                        {last.errors.map((message, index) => (
+                          <li key={index}>{message}</li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </>
+                ) : (
+                  "nog nooit"
+                )}
+              </div>
+            );
+          })}
+        </div>
       </section>
 
       {result ? (
@@ -343,7 +480,12 @@ export default function ShopifySettingsPage() {
                     <td>{runItem.kind === "products" ? "Artikelen" : "Voorraad"}</td>
                     <td>{runItem.dry_run ? "Ja" : "Nee"}</td>
                     <td>{statusLabels[runItem.status] ?? runItem.status}</td>
-                    <td>{summaryText(runItem.kind, runItem.summary ?? {})}</td>
+                    <td>
+                      {summaryText(runItem.kind, runItem.summary ?? {})}
+                      {runItem.errors.length ? (
+                        <div style={{ color: "var(--danger)" }}>{runItem.errors.join(" · ")}</div>
+                      ) : null}
+                    </td>
                   </tr>
                 ))}
               </tbody>

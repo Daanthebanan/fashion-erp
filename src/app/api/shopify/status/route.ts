@@ -51,16 +51,26 @@ export async function GET() {
 
   const { data: runs, error: runsError } = await supabase
     .from("shopify_sync_runs")
-    .select("id, kind, dry_run, status, summary, started_at, finished_at")
+    .select("id, kind, dry_run, status, summary, started_at, finished_at, log")
     .order("started_at", { ascending: false })
     .limit(15);
+
+  // Van elke run alleen de fouten meesturen, niet het hele logboek.
+  type RunRow = { log?: Array<{ level?: string; message?: string; productCode?: string; sku?: string }> | null };
+  const runsWithErrors = ((runs ?? []) as RunRow[]).map(({ log, ...run }) => ({
+    ...run,
+    errors: (log ?? [])
+      .filter((entry) => entry.level === "error")
+      .slice(0, 10)
+      .map((entry) => `${entry.productCode ?? entry.sku ? `${entry.productCode ?? entry.sku}: ` : ""}${entry.message ?? ""}`),
+  }));
 
   return NextResponse.json({
     configured: Boolean(config),
     missing: missingShopifyConfig(),
     apiVersion: config?.apiVersion ?? null,
     connection,
-    runs: runs ?? [],
+    runs: runsWithErrors,
     runsError: runsError ? "Logboektabel ontbreekt nog (migratie niet uitgevoerd)." : null,
   });
 }
