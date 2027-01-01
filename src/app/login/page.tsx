@@ -47,6 +47,10 @@ export default async function LoginPage({
 
           <button type="submit">Inloggen</button>
         </form>
+
+        <p style={{ marginTop: 16 }}>
+          <a href="/login/vergeten">Wachtwoord vergeten?</a>
+        </p>
       </section>
     </main>
   );
