@@ -47,6 +47,8 @@ export async function confirmSalesOrder(id:string){
     updatedAt: new Date().toISOString(),
   });
 }
+/** Vrije stuks in het magazijn die deze order nog kan gebruiken. */
+export async function loadFreeStockForOrder(id:string){ const { freeQuantity } = await parse<{freeQuantity:number}>(await fetch(`/api/sales-orders/${encodeURIComponent(id)}/allocate`,{cache:"no-store"})); return freeQuantity; }
 export async function allocateSalesOrderStock(id:string){ await parse(await fetch(`/api/sales-orders/${id}/allocate`,{method:"POST"})); return loadSalesOrderById(id); }
 export async function declineOrderLineProduction(id:string, productId:string, color:string){ await parse(await fetch(`/api/sales-orders/${id}/decline-production`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({productId,color})})); return loadSalesOrderById(id); }
 export async function allocateOpenSalesOrders(){ const result=[] as SalesOrder[]; for(const o of cache.filter(x=>["Bevestigd","Gereserveerd"].includes(x.status))) result.push(await allocateSalesOrderStock(o.id)); return result; }

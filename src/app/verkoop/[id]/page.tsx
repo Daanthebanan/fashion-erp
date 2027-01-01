@@ -31,6 +31,7 @@ import {
 import { DocumentActionButtons } from "@/components/documents/document-action-buttons";
 import {
   allocateSalesOrderStock,
+  loadFreeStockForOrder,
   cancelSalesOrder,
   clearSalesOrderChangeNotice,
   confirmSalesOrder,
@@ -136,6 +137,30 @@ export default function SalesOrderDetailPage() {
         : null,
     [order],
   );
+
+  // Alleen ophalen als er nog iets te reserveren is; agenten mogen dit niet.
+  const [freeStock, setFreeStock] = useState(0);
+  const needsStock =
+    access !== null &&
+    !isAgent &&
+    Boolean(order && ["Bevestigd", "Gereserveerd"].includes(order.status)) &&
+    (availability?.backorderQuantity ?? 0) > 0;
+
+  useEffect(() => {
+    if (!needsStock) return;
+    let active = true;
+    loadFreeStockForOrder(params.id)
+      .then((quantity) => {
+        if (active) setFreeStock(quantity);
+      })
+      .catch(() => {
+        if (active) setFreeStock(0);
+      });
+    return () => {
+      active = false;
+    };
+    // order: na elke actie op de order opnieuw tellen.
+  }, [needsStock, params.id, order]);
 
   if (!loaded) {
     return (
@@ -270,7 +295,7 @@ export default function SalesOrderDetailPage() {
     void execute(
       () =>
         allocateSalesOrderStock(order.id),
-      "De beschikbare voorraad is opnieuw over de order verdeeld.",
+      "De vrije voorraad is voor deze order gereserveerd.",
     );
   }
 
@@ -414,16 +439,6 @@ export default function SalesOrderDetailPage() {
               </button>
             )}
 
-            {order.status === "Bevestigd" && (
-              <button
-                className={exactButton.primary}
-                type="button"
-                onClick={handleAllocate}
-              >
-                Voorraad alloceren
-              </button>
-            )}
-
             {order.status === "Gereserveerd" && (
               <button
                 className={exactButton.primary}
@@ -547,22 +562,60 @@ export default function SalesOrderDetailPage() {
         </DetailNotice>
       )}
 
-      {order.status === "Bevestigd" && !isAgent && availability.backorderQuantity > 0 && (
+      {needsStock && freeStock > 0 ? (
         <DetailNotice
           action={
             <button
               type="button"
-              className={exactButton.outline}
+              className={exactButton.primary}
               onClick={handleAllocate}
             >
-              Beschikbare voorraad alloceren
+              Voorraad alloceren
             </button>
           }
         >
-          <strong>Voororder / backorder.</strong> Deze order is bevestigd, maar
-          nog niet volledig op voorraad. De orderbevestiging mag wel direct naar
-          de klant.
+          <strong>
+            {freeStock} {freeStock === 1 ? "stuk" : "stuks"} vrij in het magazijn
+            voor deze order.
+          </strong>{" "}
+          Met Voorraad alloceren reserveer je die voor deze klant.
         </DetailNotice>
+      ) : order.status === "Bevestigd" &&
+        !isAgent &&
+        availability.reservedQuantity > 0 ? (
+        // Bij een ontvangst wordt automatisch gereserveerd, maar de order blijft
+        // dan op Bevestigd staan. Picklijsten werken met status Gereserveerd.
+        <DetailNotice
+          action={
+            <button
+              type="button"
+              className={exactButton.primary}
+              onClick={() =>
+                void execute(
+                  () => allocateSalesOrderStock(order.id),
+                  "De order staat klaar voor het magazijn.",
+                )
+              }
+            >
+              Doorzetten naar magazijn
+            </button>
+          }
+        >
+          <strong>
+            {availability.reservedQuantity} van {availability.openQuantity}{" "}
+            stuks gereserveerd.
+          </strong>{" "}
+          Zet de order door, dan kan het magazijn hem verzamelen.
+        </DetailNotice>
+      ) : (
+        needsStock &&
+        order.status === "Bevestigd" && (
+          <DetailNotice>
+            <strong>Voororder / backorder.</strong> Deze order is bevestigd, maar
+            nog niet volledig op voorraad. Bij een ontvangst reserveert STiTch de
+            stuks automatisch, de oudste order eerst.
+          </DetailNotice>
+        )
       )}
 
       <DetailSections>

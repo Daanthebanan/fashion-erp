@@ -93,3 +93,71 @@ export async function POST(
     return NextResponse.json({ error: e.message }, { status: e.status });
   }
 }
+
+/**
+ * Hoeveel stuks er nu vrij in het magazijn liggen voor wat op deze order nog
+ * niet is gereserveerd. Telt per variant: twee regels met dezelfde variant
+ * delen dezelfde voorraad. Zelfde locatie als waar POST op reserveert.
+ */
+export async function GET(
+  _: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  try {
+    const { id } = await params;
+    const { supabase, organizationId } = await context();
+
+    const { data: lines, error } = await supabase
+      .from("sales_order_lines")
+      .select("variant_id, quantity, delivered_quantity, reserved_quantity")
+      .eq("organization_id", organizationId)
+      .eq("sales_order_id", id);
+
+    if (error) throw new ApiError(error.message);
+
+    const needByVariant = new Map<string, number>();
+    for (const line of lines ?? []) {
+      const need =
+        Number(line.quantity ?? 0) -
+        Number(line.delivered_quantity ?? 0) -
+        Number(line.reserved_quantity ?? 0);
+      if (need <= 0) continue;
+      const variantId = String(line.variant_id);
+      needByVariant.set(variantId, (needByVariant.get(variantId) ?? 0) + need);
+    }
+
+    if (needByVariant.size === 0) {
+      return NextResponse.json({ freeQuantity: 0 });
+    }
+
+    const location = await getDefaultStockLocation(organizationId);
+
+    const { data: balances, error: balancesError } = await supabase
+      .from("stock_balances")
+      .select("variant_id, quantity, reserved_quantity")
+      .eq("organization_id", organizationId)
+      .eq("location_id", location.id)
+      .in("variant_id", [...needByVariant.keys()]);
+
+    if (balancesError) throw new ApiError(balancesError.message);
+
+    const freeQuantity = (balances ?? []).reduce((total, balance) => {
+      const free =
+        Number(balance.quantity ?? 0) - Number(balance.reserved_quantity ?? 0);
+      const need = needByVariant.get(String(balance.variant_id)) ?? 0;
+      return total + Math.max(0, Math.min(free, need));
+    }, 0);
+
+    return NextResponse.json({ freeQuantity });
+  } catch (error) {
+    return NextResponse.json(
+      {
+        error:
+          error instanceof Error
+            ? error.message
+            : "Vrije voorraad ophalen mislukt.",
+      },
+      { status: error instanceof ApiError ? error.status : 500 },
+    );
+  }
+}
