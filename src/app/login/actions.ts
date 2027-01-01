@@ -24,8 +24,17 @@ export async function login(formData: FormData) {
   redirect("/");
 }
 
-export async function logout() {
+/**
+ * Meldt alleen dit apparaat af; andere apparaten blijven ingelogd. De
+ * aanroeper laadt daarna de inlogpagina helemaal opnieuw, zodat er geen
+ * bedrijfsdata in het geheugen van de browser achterblijft.
+ */
+export async function logout(): Promise<{ ok: boolean }> {
   const supabase = await createClient();
-  await supabase.auth.signOut();
-  redirect("/login");
+  await supabase.auth.signOut({ scope: "local" });
+
+  // Ook bij een storing van de inlogserver wordt de sessie hier gewist; wat
+  // telt is of dit apparaat nog is ingelogd.
+  const { data } = await supabase.auth.getSession();
+  return { ok: !data.session };
 }

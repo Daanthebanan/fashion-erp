@@ -13,6 +13,7 @@ import {
   usePathname,
   useRouter,
 } from "next/navigation";
+import { logout } from "@/app/login/actions";
 import { AppIcon } from "@/components/ui/app-icon";
 import {
   appUsersChangedEvent,
@@ -150,6 +151,10 @@ export function Topbar() {
   const [profileOpen, setProfileOpen] =
     useState(false);
   const [query, setQuery] = useState("");
+  const [loggingOut, setLoggingOut] =
+    useState(false);
+  const [logoutFailed, setLogoutFailed] =
+    useState(false);
 
   useEffect(() => {
     function reloadUser() {
@@ -246,6 +251,23 @@ export function Topbar() {
         "stitch-sidebar-toggle",
       ),
     );
+  }
+
+  async function handleLogout() {
+    setLoggingOut(true);
+    setLogoutFailed(false);
+
+    const result = await logout().catch(() => ({
+      ok: false,
+    }));
+
+    if (result.ok) {
+      window.location.replace("/login");
+      return;
+    }
+
+    setLoggingOut(false);
+    setLogoutFailed(true);
   }
 
   // Naam en rol van het echte account; de oude lokale gebruikerslijst
@@ -457,6 +479,27 @@ export function Topbar() {
                 >
                   Bedrijfsinstellingen
                 </Link>
+
+                <button
+                  type="button"
+                  className="topbar-logout"
+                  disabled={loggingOut}
+                  onClick={handleLogout}
+                >
+                  {loggingOut
+                    ? "Uitloggen…"
+                    : "Uitloggen"}
+                </button>
+
+                {logoutFailed && (
+                  <p
+                    className="topbar-logout-error"
+                    role="alert"
+                  >
+                    Uitloggen is niet gelukt. Probeer het
+                    opnieuw.
+                  </p>
+                )}
               </div>
             )}
           </div>
