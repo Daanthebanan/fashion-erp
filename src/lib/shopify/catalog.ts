@@ -8,13 +8,12 @@ import { isActiveVariant } from "@/lib/variant-activity";
  * varianten, de CAP (adviesprijs incl. btw) als prijs, goedgekeurde foto's en
  * de voorraad die de webshop mag verkopen.
  *
- * Webshopvoorraad per variant = het laagste van:
- *   - Open-to-buy vrij: ingekocht op niet-geannuleerde inkooporders min
- *     verkocht op verkooporders die geen concept of geannuleerd zijn
- *     (dezelfde regel als Inkoop > Open-to-buy);
- *   - vrije voorraad in het magazijn: aanwezig min gereserveerd.
- * Zo verkoopt de webshop alleen wat er echt ligt en niet al aan een winkel is
- * beloofd. Geen voorverkoop.
+ * Webshopvoorraad per variant = vrije voorraad in het magazijn (aanwezig min
+ * gereserveerd), min het deel van open verkooporders (geen concept of
+ * geannuleerd, nog niet geleverd of gereserveerd) dat niet gedekt wordt door
+ * inkoop die nog binnenkomt. Zo verkoopt de webshop alleen wat er echt ligt en
+ * niet al aan een winkel is beloofd; beginvoorraad zonder inkooporder telt
+ * ook mee. Geen voorverkoop.
  */
 
 export type StitchVariant = {
@@ -277,6 +276,10 @@ export type WebshopStock = {
   onHand: number;
   reserved: number;
   physicalFree: number;
+  /** Besteld bij de fabrikant en nog niet ontvangen. */
+  incoming: number;
+  /** Open verkooporders: nog niet geleverd en nog niet gereserveerd. */
+  openDemand: number;
   webshop: number;
 };
 
@@ -292,11 +295,12 @@ export async function loadWebshopStock(
   const purchaseLines = await selectAll<{
     variant_id: string;
     ordered_quantity: number;
+    received_quantity: number | null;
     purchase_orders: { status: string } | null;
   }>((from, to) =>
     supabase
       .from("purchase_order_lines")
-      .select("variant_id, ordered_quantity, purchase_orders!inner (status)")
+      .select("variant_id, ordered_quantity, received_quantity, purchase_orders!inner (status)")
       .eq("organization_id", organizationId)
       .range(from, to),
   );
@@ -304,11 +308,13 @@ export async function loadWebshopStock(
   const salesLines = await selectAll<{
     variant_id: string;
     quantity: number;
+    delivered_quantity: number | null;
+    reserved_quantity: number | null;
     sales_orders: { status: string } | null;
   }>((from, to) =>
     supabase
       .from("sales_order_lines")
-      .select("variant_id, quantity, sales_orders!inner (status)")
+      .select("variant_id, quantity, delivered_quantity, reserved_quantity, sales_orders!inner (status)")
       .eq("organization_id", organizationId)
       .range(from, to),
   );
@@ -345,6 +351,8 @@ export async function loadWebshopStock(
         onHand: 0,
         reserved: 0,
         physicalFree: 0,
+        incoming: 0,
+        openDemand: 0,
         webshop: 0,
       };
       result.set(variantId, item);
@@ -357,13 +365,20 @@ export async function loadWebshopStock(
   for (const line of purchaseLines) {
     const order = Array.isArray(line.purchase_orders) ? line.purchase_orders[0] : line.purchase_orders;
     if (!wanted.has(line.variant_id) || order?.status === "Geannuleerd") continue;
-    entry(line.variant_id).purchased += num(line.ordered_quantity);
+    const item = entry(line.variant_id);
+    item.purchased += num(line.ordered_quantity);
+    item.incoming += Math.max(0, num(line.ordered_quantity) - num(line.received_quantity));
   }
 
   for (const line of salesLines) {
     const order = Array.isArray(line.sales_orders) ? line.sales_orders[0] : line.sales_orders;
     if (!wanted.has(line.variant_id) || !order || excludedSalesStatuses.has(order.status)) continue;
-    entry(line.variant_id).sold += num(line.quantity);
+    const item = entry(line.variant_id);
+    item.sold += num(line.quantity);
+    item.openDemand += Math.max(
+      0,
+      num(line.quantity) - num(line.delivered_quantity) - num(line.reserved_quantity),
+    );
   }
 
   for (const balance of balances) {
@@ -376,7 +391,11 @@ export async function loadWebshopStock(
   for (const item of result.values()) {
     item.otbFree = Math.max(0, item.purchased - item.sold);
     item.physicalFree = Math.max(0, item.onHand - item.reserved);
-    item.webshop = Math.floor(Math.min(item.otbFree, item.physicalFree));
+    // Alleen wat echt in het magazijn ligt is te koop. Open orders worden
+    // eerst gedekt door wat nog binnenkomt; wat daar niet in past, gaat van
+    // de voorraad af.
+    const claimOnStock = Math.max(0, item.openDemand - item.incoming);
+    item.webshop = Math.floor(Math.max(0, item.physicalFree - claimOnStock));
   }
 
   return result;

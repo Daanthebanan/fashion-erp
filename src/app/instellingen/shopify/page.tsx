@@ -214,8 +214,8 @@ export default function ShopifySettingsPage() {
         <h2 style={{ margin: "0 0 6px", fontSize: 14 }}>Synchroniseren</h2>
         <p style={{ margin: "0 0 12px", fontSize: 12, color: "var(--text-secondary)" }}>
           Een proefrun leest Shopify maar verandert niets. Nieuwe producten komen meteen online:
-          actief, in de collectie Collectie en in de Webshop. Webshopvoorraad per variant is het laagste van
-          Open-to-buy vrij en de vrije voorraad in het magazijn.
+          actief, in de collectie Collectie en in de Webshop. Webshopvoorraad per variant is wat vrij in het
+          magazijn ligt, min open orders die niet uit nog te ontvangen inkoop komen.
         </p>
         <div className="button-group">
           <button
