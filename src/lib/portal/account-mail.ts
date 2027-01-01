@@ -45,6 +45,14 @@ export function senderAddress(defaultAddress: string, slug: string) {
   return domain && local ? `${local}@${domain}` : defaultAddress;
 }
 
+/**
+ * Plaatjes in een mail laadt de mailprovider (Gmail haalt ze via zijn eigen
+ * servers op), dus nooit van localhost: dan het live adres.
+ */
+export function publicOrigin(origin: string) {
+  return /\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) ? "https://www.stitchfashionerp.com" : origin;
+}
+
 export function accountMailConfigured() {
   return resendConfig() !== null;
 }
@@ -157,7 +165,7 @@ export function renderMail(options: {
 
   const logo =
     branding.hasLogo && branding.slug
-      ? `<img src="${escapeHtml(`${origin}/api/portal/logo/${branding.slug}`)}" alt="${escapeHtml(company)}" height="56" style="height:56px;max-width:220px;display:inline-block;border:0;">`
+      ? `<img src="${escapeHtml(`${publicOrigin(origin)}/api/portal/logo/${branding.slug}`)}" alt="${escapeHtml(company)}" height="56" style="height:56px;max-width:220px;display:inline-block;border:0;">`
       : `<span style="font-size:22px;letter-spacing:2px;color:#ffffff;">${escapeHtml(company.toUpperCase())}</span>`;
 
 

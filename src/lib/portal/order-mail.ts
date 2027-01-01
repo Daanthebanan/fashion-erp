@@ -1,4 +1,5 @@
 import { getAdminClient } from "@/lib/supabase/admin";
+import { publicOrigin } from "@/lib/portal/account-mail";
 
 /**
  * Mail aan het bedrijf (Ophea, Dooruiter, …) zodra een klant in de
@@ -111,7 +112,7 @@ export function renderNewOrderMail(options: NewOrderMail, origin: string) {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border:1px solid #dfe3e8;border-radius:10px;overflow:hidden;">
 <tr><td style="background:#0c1a33;padding:18px 32px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-<td style="vertical-align:middle;"><img src="${escapeHtml(`${origin}/stitch-logo.png`)}" width="36" height="36" alt="" style="display:inline-block;vertical-align:middle;border:0;border-radius:8px;"><span style="display:inline-block;vertical-align:middle;margin-left:10px;font-size:19px;font-weight:700;color:#ffffff;">STiTch</span></td>
+<td style="vertical-align:middle;"><img src="${escapeHtml(`${publicOrigin(origin)}/stitch-logo.png`)}" width="36" height="36" alt="" style="display:inline-block;vertical-align:middle;border:0;border-radius:8px;"><span style="display:inline-block;vertical-align:middle;margin-left:10px;font-size:19px;font-weight:700;color:#ffffff;">STiTch</span></td>
 <td align="right" style="vertical-align:middle;font-size:13px;color:#8fa1b0;letter-spacing:0.5px;">ORDER ${escapeHtml(options.orderNumber)}</td>
 </tr></table></td></tr>
 <tr><td style="padding:28px 32px 0;">
