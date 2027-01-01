@@ -226,7 +226,8 @@ function buildProductSetInput({
 
   // Foto's: bestaande Shopify-media blijven staan (ook die je in Shopify zelf
   // toevoegt), behalve foto's die uit Stitch kwamen en daar niet meer bij het
-  // artikel horen. Nieuwe Stitch-foto's komen erachter.
+  // artikel horen. Nieuwe Stitch-foto's komen erachter (voorkanten vóór
+  // achterkanten, zie hieronder).
   const stitchAssetIds = new Set(product.media.map((media) => media.assetId));
   const removedMediaIds = new Set(
     Object.entries(mediaMap)
@@ -252,9 +253,23 @@ function buildProductSetInput({
         }`,
       },
     }));
+  // Voorkant gaat voor achterkant: nieuwe voorkanten komen vóór de eerste
+  // achterkant die al in Shopify staat, nieuwe achterkanten achteraan. De
+  // volgorde van wat er al staat (ook de afwisseling shoot/packshot) blijft.
+  const backAssetIds = new Set(product.media.filter((media) => media.isBack).map((media) => media.assetId));
+  const backMediaIds = new Set(
+    Object.entries(mediaMap)
+      .filter(([assetId]) => backAssetIds.has(assetId))
+      .map(([, mediaId]) => mediaId),
+  );
+  const firstKeptBack = keptMedia.findIndex((media) => backMediaIds.has(media.id));
+  const splitAt = firstKeptBack === -1 ? keptMedia.length : firstKeptBack;
+  const keptFiles = keptMedia.map((media) => ({ id: media.id }));
   const files = [
-    ...keptMedia.map((media) => ({ id: media.id })),
-    ...newFiles.map((item) => item.file),
+    ...keptFiles.slice(0, splitAt),
+    ...newFiles.filter((item) => !backAssetIds.has(item.assetId)).map((item) => item.file),
+    ...keptFiles.slice(splitAt),
+    ...newFiles.filter((item) => backAssetIds.has(item.assetId)).map((item) => item.file),
   ];
 
   // Foto per kleur: de goedgekeurde Stitch-foto met de kleur van de variant

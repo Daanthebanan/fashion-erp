@@ -33,6 +33,8 @@ export type StitchMedia = {
   colorName: string;
   /** Hoofdfoto van die kleur. */
   isColorPrimary: boolean;
+  /** Achterkant van het kledingstuk (pose BACK in de AI-studio). */
+  isBack: boolean;
 };
 
 export type StitchProduct = {
@@ -146,12 +148,13 @@ export async function loadStitchProducts(
       storage_bucket: string;
       storage_path: string;
       archived_at: string | null;
+      ai_job_id: string | null;
     } | null;
   }>((from, to) =>
     supabase
       .from("media_asset_links")
       .select(
-        "entity_id, is_primary, sort_order, color_name, is_color_primary, media_assets (id, name, status, kind, storage_bucket, storage_path, archived_at)",
+        "entity_id, is_primary, sort_order, color_name, is_color_primary, media_assets (id, name, status, kind, storage_bucket, storage_path, archived_at, ai_job_id)",
       )
       .eq("organization_id", organizationId)
       .eq("entity_type", "PRODUCT")
@@ -159,6 +162,26 @@ export async function loadStitchProducts(
       .order("sort_order", { ascending: true })
       .range(from, to),
   );
+
+  // Welke foto's een achterkant zijn: dat staat als pose bij de AI-opdracht
+  // waaruit de foto kwam. Foto's zonder opdracht tellen als voorkant.
+  const jobIds = [
+    ...new Set(
+      links
+        .map((link) => (Array.isArray(link.media_assets) ? link.media_assets[0] : link.media_assets))
+        .map((asset) => asset?.ai_job_id)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ];
+  const backJobIds = new Set<string>();
+  for (let start = 0; start < jobIds.length; start += 200) {
+    const { data, error } = await supabase
+      .from("ai_studio_jobs")
+      .select("id, pose")
+      .in("id", jobIds.slice(start, start + 200));
+    if (error) throw new Error(error.message);
+    for (const job of data ?? []) if (job.pose === "BACK") backJobIds.add(job.id);
+  }
 
   const mediaByProduct = new Map<string, StitchMedia[]>();
   for (const link of links) {
@@ -174,6 +197,7 @@ export async function loadStitchProducts(
       name: asset.name,
       colorName: str(link.color_name),
       isColorPrimary: link.is_color_primary === true,
+      isBack: Boolean(asset.ai_job_id && backJobIds.has(asset.ai_job_id)),
     });
     mediaByProduct.set(link.entity_id, list);
   }
@@ -362,10 +386,14 @@ export function sameColor(first: string, second: string) {
 }
 
 /**
- * De foto die bij een kleur hoort: de hoofdfoto van die kleur, anders de
- * eerste foto met die kleur. Geen foto met die kleur = geen variantfoto.
+ * De foto die bij een kleur hoort. Een voorkant gaat altijd voor een
+ * achterkant, ook als de achterkant hoofdfoto van die kleur is; daarbinnen
+ * de hoofdfoto van die kleur, anders de eerste. Alleen achterkanten: de
+ * achterkant. Geen foto met die kleur = geen variantfoto.
  */
 export function photoForColor(media: StitchMedia[], color: string) {
   const ofColor = media.filter((item) => sameColor(item.colorName, color));
-  return ofColor.find((item) => item.isColorPrimary) ?? ofColor[0] ?? null;
+  const fronts = ofColor.filter((item) => !item.isBack);
+  const pool = fronts.length ? fronts : ofColor;
+  return pool.find((item) => item.isColorPrimary) ?? pool[0] ?? null;
 }
