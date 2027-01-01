@@ -13,7 +13,7 @@ import {
   useRouter,
 } from "next/navigation";
 import { PageHeader } from "@/components/ui/page-header";
-import { ProductMediaManager } from "@/components/articles/product-media-manager";
+import { ProductMediaViewer } from "@/components/articles/product-media-viewer";
 import { InventoryMovements } from "@/components/inventory/inventory-movements";
 import { VariantMatrix } from "./variant-matrix";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -495,15 +495,11 @@ export default function ProductDetailPage() {
           <div className={styles.mediaHeader}>
             <div>
               <h2>Productmedia</h2>
-              <p>Packshots, details en campagnebeelden.</p>
+              <p>Klik op een foto om hem groot te bekijken.</p>
             </div>
           </div>
 
-          <ProductMediaManager
-            productId={product.id}
-            productName={product.name}
-            onMessage={setNotification}
-          />
+          <ProductMediaViewer productId={product.id} productName={product.name} layout="main" />
         </article>
 
         <article
@@ -631,6 +627,9 @@ export default function ProductDetailPage() {
           </div>
         </article>
       </section>
+
+      {/* De andere foto's over de volle breedte onder de kaarten. */}
+      <ProductMediaViewer productId={product.id} productName={product.name} layout="strip" />
 
       <section className={styles.pricingOverview}>
         <article className="content-card">

@@ -394,3 +394,37 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Beginvoorraad per kleur × maat, zoals de verkooporder. */
+.stockMatrix th,
+.stockMatrix td {
+  vertical-align: middle;
+}
+
+.stockMatrixSize {
+  width: 92px;
+  text-align: center;
+}
+
+.stockMatrixCell {
+  text-align: center;
+}
+
+.stockMatrix .stockInput {
+  width: 64px;
+  text-align: center;
+}
+
+.stockMatrix .eanSelect {
+  display: block;
+  width: 100%;
+  max-width: 140px;
+  margin: 6px auto 0;
+  font-size: 11px;
+}
+
+.stockMatrixNote {
+  margin: 10px 16px 14px;
+  color: #87919e;
+  font-size: 12px;
+}
