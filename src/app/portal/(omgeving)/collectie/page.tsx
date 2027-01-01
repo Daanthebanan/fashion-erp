@@ -61,10 +61,11 @@ export default async function PortalCollectionPage({
         price: prices.length ? Math.min(...prices) : article.price,
         soldOut: variants.length > 0 && soldOutCount === variants.length,
         partlySoldOut: soldOutCount > 0 && soldOutCount < variants.length,
-        // Nog maar weinig over (telt de getoonde aantallen per maat).
+        // Nog maar 10 stuks of minder over, alle maten samen (telt de getoonde
+        // aantallen per maat; per maat tonen we er hooguit 10).
         almostSoldOut:
           soldOutCount < variants.length &&
-          variants.reduce((sum, variant) => sum + (variant.soldOut ? 0 : variant.available), 0) <= 6,
+          variants.reduce((sum, variant) => sum + (variant.soldOut ? 0 : variant.available), 0) <= 10,
         // Op voorraad: er ligt nu al iets. Pre-order: besteld, nog niet binnen.
         inStock: variants.some((variant) => variant.inStock > 0),
         preOrder: variants.some((variant) => variant.preOrder && !variant.soldOut),
@@ -204,21 +205,25 @@ export default async function PortalCollectionPage({
                 )}
                 {tile.soldOut ? (
                   <span className={styles.badge}>{t("soldOut")}</span>
-                ) : tile.almostSoldOut ? (
-                  <span className={`${styles.badge} ${styles.badgeHot}`}>{t("almostSoldOut")}</span>
                 ) : tile.partlySoldOut ? (
                   <span className={`${styles.badge} ${styles.badgeWarning}`}>
                     {t("partlySoldOut")}
                   </span>
                 ) : null}
-                {!tile.soldOut && (tile.inStock || tile.preOrder) && (
-                  <span className={`${styles.stockBadge} ${tile.inStock ? styles.stockIn : styles.stockPre}`}>
-                    {tile.inStock
-                      ? t("inStockLabel")
-                      : tile.expectedDate
-                        ? `${t("preOrderLabel")} · ${formatMonth(tile.expectedDate, language)}`
-                        : t("preOrderLabel")}
-                  </span>
+                {!tile.soldOut && tile.almostSoldOut ? (
+                  // Bijna op: in oranje in plaats van "Op voorraad" of "Pre-order".
+                  <span className={`${styles.stockBadge} ${styles.stockLow}`}>{t("almostSoldOut")}</span>
+                ) : (
+                  !tile.soldOut &&
+                  (tile.inStock || tile.preOrder) && (
+                    <span className={`${styles.stockBadge} ${tile.inStock ? styles.stockIn : styles.stockPre}`}>
+                      {tile.inStock
+                        ? t("inStockLabel")
+                        : tile.expectedDate
+                          ? `${t("preOrderLabel")} · ${formatMonth(tile.expectedDate, language)}`
+                          : t("preOrderLabel")}
+                    </span>
+                  )
                 )}
               </div>
               <div className={styles.tileBody}>

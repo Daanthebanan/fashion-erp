@@ -879,3 +879,8 @@
   font-size: 11px;
   white-space: nowrap;
 }
+
+.stockLow {
+  background: #e8860c;
+  color: #ffffff;
+}
