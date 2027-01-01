@@ -667,3 +667,107 @@
   font-size: 11px;
   font-weight: 600;
 }
+
+/* Varianten per kleur (matrix) */
+.viewToggle {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid #cbd6e4;
+  border-radius: 6px;
+}
+
+.viewToggle button {
+  border: 0;
+  background: #ffffff;
+  padding: 7px 12px;
+  color: #3b4654;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.viewToggle button + button {
+  border-left: 1px solid #cbd6e4;
+}
+
+.viewToggleActive {
+  background: #e9f4fb !important;
+  color: #0875c1 !important;
+  font-weight: 600;
+}
+
+.variantMatrix td,
+.variantMatrix th {
+  vertical-align: top;
+}
+
+.matrixSize {
+  text-align: center;
+  min-width: 76px;
+}
+
+.matrixCell {
+  text-align: center;
+}
+
+.matrixCell strong {
+  display: block;
+  font-size: 15px;
+}
+
+.matrixSub {
+  display: block;
+  margin-top: 2px;
+  color: #87919e;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.matrixZero {
+  color: #c0392b;
+}
+
+.matrixMissing {
+  color: #b8c0cb;
+}
+
+.matrixInactive {
+  opacity: 0.5;
+}
+
+.matrixCode {
+  margin-right: 6px;
+  color: #87919e;
+  font-weight: 400;
+}
+
+.matrixBarcodeAdd,
+.matrixBarcodeOk {
+  margin-top: 4px;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.matrixBarcodeAdd {
+  color: #0875c1;
+}
+
+.matrixBarcodeOk {
+  color: #218a5a;
+}
+
+.matrixLegend {
+  margin: 10px 16px 14px;
+  color: #87919e;
+  font-size: 12px;
+}
+
+.matrixEmpty {
+  margin: 0;
+  padding: 16px 20px;
+  color: #87919e;
+}
