@@ -6,12 +6,10 @@ import { barcodeSharedStateKeys } from "@/lib/barcodes";
 import { eanCenterSharedStateKeys } from "@/lib/ean-center";
 import { exactBridgeSharedStateKeys } from "@/lib/exact-bridge";
 import { historyEngineSharedStateKeys } from "@/lib/history-engine";
-import { priceListsSharedStateKeys } from "@/lib/price-lists";
+import { hydratePricing } from "@/lib/pricing/client-store";
 import { pricingHistorySharedStateKeys } from "@/lib/pricing-history";
 import { pricingProfessionalSharedStateKeys } from "@/lib/pricing-professional";
-import { pricingPromotionsSharedStateKeys } from "@/lib/pricing-promotions";
 import { productMediaSharedStateKeys } from "@/lib/product-media";
-import { scheduledPricesSharedStateKeys } from "@/lib/scheduled-prices";
 
 import { inventorySharedStateKeys } from "@/lib/inventory";
 import { invoiceSharedStateKeys } from "@/lib/invoices";
@@ -58,6 +56,7 @@ export function BusinessDataBootstrap({ children }: { children: ReactNode }) {
           ["stamgegevens", () => hydrateMasterData()],
           ["klanten", () => hydrateCustomers()],
           ["bedrijfsinstellingen", () => loadCompanySettings()],
+          ["prijzen", () => hydratePricing()],
           [
             "gedeelde bedrijfsdata",
             () =>
@@ -77,12 +76,9 @@ export function BusinessDataBootstrap({ children }: { children: ReactNode }) {
                 ...eanCenterSharedStateKeys,
                 ...exactBridgeSharedStateKeys,
                 ...historyEngineSharedStateKeys,
-                ...priceListsSharedStateKeys,
                 ...pricingHistorySharedStateKeys,
                 ...pricingProfessionalSharedStateKeys,
-                ...pricingPromotionsSharedStateKeys,
                 ...productMediaSharedStateKeys,
-                ...scheduledPricesSharedStateKeys,
               ]),
           ],
         ] as const;

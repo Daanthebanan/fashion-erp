@@ -13,7 +13,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   if (
     pathname === "/login" ||
     pathname.startsWith("/login/") ||
-    pathname.startsWith("/auth/")
+    pathname.startsWith("/auth/") ||
+    // De orderportal is voor klanten zonder account: geen Stitch-menu en
+    // geen bedrijfsdata laden.
+    pathname.startsWith("/portal/order/")
   ) {
     return <>{children}</>;
   }
