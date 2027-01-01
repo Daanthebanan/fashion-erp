@@ -78,7 +78,6 @@ export default async function PortalCollectionPage({
     });
   });
 
-  const collections = [...new Set(articles.map((item) => item.collection).filter(Boolean))].sort();
   const categories = [...new Set(articles.map((item) => item.category).filter(Boolean))].sort();
   // Merken zonder onderscheid in hoofdletters ("Ophea", "OPHEA" en "ophea" is één merk).
   const brandKey = (value: string) => value.trim().toLowerCase();
@@ -136,17 +135,6 @@ export default async function PortalCollectionPage({
             </select>
           </label>
         )}
-        <label>
-          {t("collection")}
-          <select className={styles.select} name="collectie" defaultValue={collection}>
-            <option value="">{t("allCollections")}</option>
-            {collections.map((value) => (
-              <option key={value} value={value}>
-                {value}
-              </option>
-            ))}
-          </select>
-        </label>
         <label>
           {t("category")}
           <select className={styles.select} name="categorie" defaultValue={category}>

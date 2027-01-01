@@ -16,6 +16,7 @@ type StatusTone = "success" | "warning" | "danger" | "info" | "neutral";
 
 type CollectionForm = {
   code: string;
+  articleCode: string;
   name: string;
   season: string;
   year: string;
@@ -26,6 +27,7 @@ type CollectionForm = {
 
 const emptyForm = (): CollectionForm => ({
   code: "",
+  articleCode: "",
   name: "",
   season: "Autumn / Winter",
   year: String(new Date().getFullYear() + 1),
@@ -94,6 +96,7 @@ export default function CollectionsPage() {
     setEditingId(item.id);
     setForm({
       code: item.code,
+      articleCode: item.articleCode ?? "",
       name: item.name,
       season: item.season,
       year: String(item.year),
@@ -133,6 +136,7 @@ export default function CollectionsPage() {
     const collection: Collection = {
       id: editingId ?? createMasterId("collection", name),
       code,
+      articleCode: form.articleCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4),
       name,
       active: form.status !== "Gearchiveerd",
       sortOrder: existing?.sortOrder ?? items.length + 1,
@@ -201,6 +205,19 @@ export default function CollectionsPage() {
                 value={form.code}
                 onChange={(event) => updateForm("code", event.target.value)}
               />
+            </label>
+
+            <label>
+              <span>Korte code in artikelnummer</span>
+              <input
+                value={form.articleCode}
+                maxLength={4}
+                placeholder="bijv. S7"
+                onChange={(event) => updateForm("articleCode", event.target.value)}
+              />
+              <small style={{ color: "#87919e", fontSize: 11 }}>
+                Nieuwe artikelnummers: soort · deze code · volgnummer, bijv. 02S743.
+              </small>
             </label>
 
             <label>
@@ -309,6 +326,7 @@ export default function CollectionsPage() {
             <thead>
               <tr>
                 <th>Code</th>
+                <th>Korte code</th>
                 <th>Collectie</th>
                 <th>Seizoen</th>
                 <th>Jaar</th>
@@ -321,6 +339,7 @@ export default function CollectionsPage() {
               {filtered.map((item) => (
                 <tr key={item.id}>
                   <td className="table-primary">{item.code}</td>
+                  <td>{item.articleCode || "—"}</td>
                   <td>{item.name}</td>
                   <td>{item.season}</td>
                   <td>{item.year}</td>

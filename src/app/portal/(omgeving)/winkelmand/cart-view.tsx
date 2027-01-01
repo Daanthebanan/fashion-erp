@@ -266,11 +266,6 @@ export function CartView({
                         {texts.brand}: {info.brand}
                       </div>
                     )}
-                    {info?.season && (
-                      <div className={cart.cartMeta}>
-                        {texts.season}: {info.season}
-                      </div>
-                    )}
                   </div>
                   <div className={cart.cartBlockAmount}>
                     {money(amount)}
