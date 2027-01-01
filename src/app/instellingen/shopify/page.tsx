@@ -32,7 +32,7 @@ type Status = {
 };
 
 const actionLabels: Record<string, string> = {
-  create: "Nieuw (concept)",
+  create: "Nieuw (online)",
   update: "Bijwerken",
   draft: "Op concept zetten",
   skip: "Overgeslagen",
@@ -213,8 +213,8 @@ export default function ShopifySettingsPage() {
       <section className="content-card" style={{ padding: 16, marginBottom: 14 }}>
         <h2 style={{ margin: "0 0 6px", fontSize: 14 }}>Synchroniseren</h2>
         <p style={{ margin: "0 0 12px", fontSize: 12, color: "var(--text-secondary)" }}>
-          Een proefrun leest Shopify maar verandert niets. Nieuwe producten komen in Shopify als
-          concept; je zet ze daar zelf op actief. Webshopvoorraad per variant is het laagste van
+          Een proefrun leest Shopify maar verandert niets. Nieuwe producten komen meteen online:
+          actief, in de collectie Collectie en in de Webshop. Webshopvoorraad per variant is het laagste van
           Open-to-buy vrij en de vrije voorraad in het magazijn.
         </p>
         <div className="button-group">
@@ -260,7 +260,7 @@ export default function ShopifySettingsPage() {
           >
             <p style={{ margin: "0 0 10px" }}>
               {confirming === "products"
-                ? "Artikelen nu echt naar Shopify schrijven? Nieuwe producten komen als concept; bestaande producten worden bijgewerkt."
+                ? "Artikelen nu echt naar Shopify schrijven? Nieuwe producten komen meteen online; bestaande producten worden bijgewerkt."
                 : "Voorraad nu echt in Shopify bijwerken?"}
             </p>
             <div className="button-group">

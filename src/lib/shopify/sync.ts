@@ -32,7 +32,9 @@ import {
  *   blijven op concept. Het logboek (shopify_sync_runs) is het geheugen.
  * - Collectie en seizoen (SS27, HS27) gaan niet naar Shopify: niet in tags,
  *   webadres of bestandsnamen van foto's. Alleen de SKU bevat ze nog.
- * - Een nieuw product komt in Shopify als concept (DRAFT). Titel, omschrijving,
+ * - Een nieuw product komt meteen online: actief, in de handmatige collectie
+ *   "Collectie" en in het kanaal Webshop (dat laatste vraagt het recht
+ *   write_publications in de Shopify-app). Titel, omschrijving,
  *   handle, merk en type worden alleen bij het aanmaken gezet, zodat
  *   aanpassingen in Shopify blijven staan. Varianten, opties (Kleur, Maat),
  *   SKU's, prijzen en foto's worden bij elke run bijgewerkt.
@@ -204,6 +206,8 @@ function colorsOf(product: StitchProduct) {
 type BuildOptions = {
   product: StitchProduct;
   activate?: boolean;
+  /** Handmatige collecties waar een nieuw product in komt. */
+  createCollections?: string[];
   existing: ShopifyProductState | null;
   mediaMap: Record<string, string>;
   signedUrls: Map<string, string>;
@@ -214,6 +218,7 @@ type BuildOptions = {
 function buildProductSetInput({
   product,
   activate,
+  createCollections,
   existing,
   mediaMap,
   signedUrls,
@@ -339,7 +344,8 @@ function buildProductSetInput({
     // kunnen zien uit welke collectie een artikel komt. Is de naam al in
     // gebruik, dan maakt Shopify het adres zelf uniek.
     input.handle = slugify(product.name);
-    input.status = "DRAFT";
+    input.status = "ACTIVE";
+    if (createCollections?.length) input.collections = createCollections;
     input.vendor = product.brand || "Ophea";
     if (product.category) input.productType = product.category;
     const description = buildDescription(product);
@@ -376,6 +382,61 @@ async function findShopifyProductsBySku(config: ShopifyConfig, skus: string[]) {
     }
   }
   return result;
+}
+
+/** Id's van handmatige collecties (zonder regels) met deze handles. */
+async function findManualCollections(config: ShopifyConfig, handles: string[]) {
+  const ids: string[] = [];
+  for (const handle of handles) {
+    const data = await shopifyGraphQL<{
+      collectionByHandle: { id: string; ruleSet: { rules: unknown[] } | null } | null;
+    }>(
+      config,
+      `query StitchCollection($handle: String!) {
+        collectionByHandle(handle: $handle) { id ruleSet { rules { column } } }
+      }`,
+      { handle },
+    );
+    const collection = data.collectionByHandle;
+    if (collection && !collection.ruleSet) ids.push(collection.id);
+  }
+  return ids;
+}
+
+/**
+ * Het kanaal Webshop (Online Store). Zonder het recht read_publications geeft
+ * Shopify een fout; dan komt een nieuw product wel actief, maar niet in de
+ * Webshop, en meldt het logboek dat.
+ */
+async function findWebshopPublication(config: ShopifyConfig) {
+  const data = await shopifyGraphQL<{
+    publications: { nodes: Array<{ id: string; name: string; catalog: { title: string } | null }> };
+  }>(
+    config,
+    `query StitchPublications {
+      publications(first: 20) { nodes { id name catalog { title } } }
+    }`,
+  );
+  const names = ["online store", "webshop", "onlinewinkel"];
+  return (
+    data.publications.nodes.find((item) =>
+      names.some((name) => `${item.name} ${item.catalog?.title ?? ""}`.toLowerCase().includes(name)),
+    )?.id ?? null
+  );
+}
+
+async function publishToWebshop(config: ShopifyConfig, productId: string, publicationId: string) {
+  const data = await shopifyGraphQL<{
+    publishablePublish: { userErrors: Array<{ message: string }> };
+  }>(
+    config,
+    `mutation StitchPublish($id: ID!, $input: [PublicationInput!]!) {
+      publishablePublish(id: $id, input: $input) { userErrors { message } }
+    }`,
+    { id: productId, input: [{ publicationId }] },
+  );
+  const errors = data.publishablePublish.userErrors.map((error) => error.message);
+  if (errors.length) throw new Error(errors.join("; "));
 }
 
 async function fetchProductStates(config: ShopifyConfig, ids: string[]) {
@@ -728,7 +789,7 @@ export async function runProductSync(
         result.log.push({
           level: "warn",
           productCode: allProducts.find((product) => product.id === productId)?.code,
-          message: "Gekoppeld Shopify-product bestaat niet meer; wordt opnieuw als concept aangemaakt.",
+          message: "Gekoppeld Shopify-product bestaat niet meer; wordt opnieuw aangemaakt.",
         });
       }
     }
@@ -739,6 +800,20 @@ export async function runProductSync(
       eligible.flatMap((product) => product.variants.map((variant) => variant.id)),
     );
     const signedUrls = await signMediaUrls(supabase, eligible);
+
+    // Nieuwe producten meteen online: collectie "Collectie" en kanaal Webshop.
+    let createCollections: string[] = [];
+    let webshopPublication: string | null = null;
+    let webshopProblem = "";
+    if (!dryRun) {
+      createCollections = await findManualCollections(config, ["collectie"]);
+      try {
+        webshopPublication = await findWebshopPublication(config);
+        if (!webshopPublication) webshopProblem = "kanaal Webshop niet gevonden";
+      } catch (error) {
+        webshopProblem = error instanceof Error ? error.message : String(error);
+      }
+    }
 
     for (const product of eligible) {
       const shopifyId = shopifyIdByProduct.get(product.id) ?? null;
@@ -758,6 +833,7 @@ export async function runProductSync(
       const built = buildProductSetInput({
         product,
         activate: reactivate,
+        createCollections,
         existing,
         mediaMap,
         signedUrls,
@@ -864,6 +940,20 @@ export async function runProductSync(
         }
 
         item.shopifyProductId = saved.id;
+        if (!existing) {
+          try {
+            if (!webshopPublication) throw new Error(webshopProblem);
+            await publishToWebshop(config, saved.id, webshopPublication);
+          } catch (error) {
+            result.log.push({
+              level: "warn",
+              productCode: product.code,
+              message: `Staat actief, maar niet in het kanaal Webshop: ${
+                error instanceof Error ? error.message : String(error)
+              }. Vink Webshop aan bij het product in Shopify, of geef de app het recht write_publications.`,
+            });
+          }
+        }
         item.result = "ok";
       } catch (error) {
         item.result = "error";
