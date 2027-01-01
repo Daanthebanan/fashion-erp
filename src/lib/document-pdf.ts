@@ -57,6 +57,8 @@ type FashionArticleBlock = {
   matrixRows: MatrixRow[];
   total: number;
   orderNumber: string;
+  /** Kleur wordt niet (meer) geproduceerd: regel blijft zichtbaar met 0 stuks. */
+  notProduced?: boolean;
   salesPrice?: number;
   recommendedRetailPrice?: number;
   purchasePrice?: number;
@@ -70,8 +72,17 @@ type DocumentMetaRow = {
 
 type DocumentLanguage = "nl" | "en";
 
+type OrderSignature = {
+  name: string;
+  image: string;
+  signedAt: string;
+  termsAccepted: boolean;
+};
+
 type DocumentDefinition = {
   documentType: BusinessDocumentType;
+  /** Digitale handtekening van de klant (orderbevestiging). */
+  signature?: OrderSignature;
   /** Nog te betalen bedrag (factuur): totaal min wat al is betaald. */
   amountDue?: number;
   title: string;
@@ -120,18 +131,31 @@ type PrimaryProductMediaMap = Record<
   PrimaryProductMedia
 >;
 
-async function getPrimaryProductMedia(
-  productIds: string[],
-): Promise<PrimaryProductMediaMap> {
-  const normalizedIds = [
-    ...new Set(
-      productIds
-        .map((productId) => productId.trim())
-        .filter(Boolean),
-    ),
-  ];
+function getColorMediaKey(productId: string, color: string) {
+  return `${productId.trim()}::${color.trim().toLowerCase()}`;
+}
 
-  if (normalizedIds.length === 0) {
+/** Foto per artikel + kleur; zonder kleurfoto de hoofdfoto van het artikel. */
+async function getProductColorMedia(
+  items: Array<{ productId: string; color: string }>,
+): Promise<PrimaryProductMediaMap> {
+  const unique = new Map<
+    string,
+    { productId: string; color: string }
+  >();
+
+  items.forEach((item) => {
+    if (!item.productId.trim()) {
+      return;
+    }
+
+    unique.set(
+      getColorMediaKey(item.productId, item.color),
+      item,
+    );
+  });
+
+  if (unique.size === 0) {
     return {};
   }
 
@@ -143,7 +167,7 @@ async function getPrimaryProductMedia(
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        productIds: normalizedIds,
+        items: [...unique.values()],
       }),
     },
   );
@@ -219,21 +243,29 @@ async function attachPrimaryProductImages(
     return;
   }
 
-  const productIds = definition.articleBlocks
-    .map((block) => block.productId ?? "")
-    .filter(Boolean);
+  const items = definition.articleBlocks
+    .map((block) => ({
+      productId: block.productId ?? "",
+      color: block.color,
+    }))
+    .filter((item) => item.productId);
 
-  if (productIds.length === 0) {
+  if (items.length === 0) {
     return;
   }
 
-  const mediaByProductId =
-    await getPrimaryProductMedia(productIds);
+  const mediaByColor =
+    await getProductColorMedia(items);
 
   await Promise.all(
     definition.articleBlocks.map(async (block) => {
-      const productId = block.productId ?? "";
-      const media = mediaByProductId[productId];
+      const media =
+        mediaByColor[
+          getColorMediaKey(
+            block.productId ?? "",
+            block.color,
+          )
+        ];
 
       if (!media?.imageUrl) {
         return;
@@ -565,19 +597,140 @@ function createProductResolver() {
 function getBlockColorCode(
   product: StoredProduct | undefined,
   color: string,
+  line?: {
+    variantId?: string;
+    productCode?: string;
+  },
 ) {
+  // Bij het laden van artikelen kan STiTch varianten opnieuw opbouwen met
+  // een automatische code (bijv. ARMY_LIGHT_GREEN). Die is geen kleurnummer.
+  const isRealCode = (code: string | undefined, name: string) => {
+    const trimmed = code?.trim() ?? "";
+
+    return (
+      trimmed !== "" &&
+      trimmed !== getGeneratedColorCode(name) &&
+      trimmed !== getGeneratedColorCode(color)
+    );
+  };
+  const variants = product?.variants ?? [];
+
+  // 1. De variant van de orderregel zelf.
+  const variantId = line?.variantId?.trim();
+  const ownVariant = variantId
+    ? variants.find((variant) => variant.id === variantId)
+    : undefined;
+  const ownVariantCode =
+    ownVariant &&
+    isRealCode(ownVariant.colorCode, ownVariant.color)
+      ? ownVariant.colorCode?.trim()
+      : "";
+
+  if (ownVariantCode) {
+    return ownVariantCode;
+  }
+
+  // 2. Een variant van het artikel met dezelfde kleur.
   const normalized = color.trim().toLowerCase();
-  const variantCode = product?.variants
-    ?.find(
+  const variantCode = variants
+    .find(
       (variant) =>
         variant.color.trim().toLowerCase() ===
           normalized &&
-        variant.colorCode?.trim(),
+        isRealCode(variant.colorCode, variant.color),
     )
     ?.colorCode?.trim();
 
-  // Varianten zonder eigen kleurnummer vallen terug op de stamkleur.
-  return variantCode || resolveColor(color)?.code || "";
+  if (variantCode) {
+    return variantCode;
+  }
+
+  // 3. Het deel na het streepje van het artikelnummer (SS270232-62 → 62).
+  const codeSuffix = line?.productCode
+    ?.trim()
+    .match(/-([A-Za-z0-9]{1,4})$/)?.[1];
+
+  if (codeSuffix) {
+    return codeSuffix;
+  }
+
+  // 4. De stamkleur, maar nooit een automatisch gemaakte code uit de
+  // ingebouwde standaardlijst (bijv. ARMY_LIGHT_GREEN): dan liever "—".
+  const masterCode =
+    resolveColor(color)?.code?.trim() ?? "";
+
+  return isRealCode(masterCode, color)
+    ? masterCode
+    : "";
+}
+
+function getGeneratedColorCode(name: string) {
+  return name
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/(^-|-$)/g, "")
+    .toUpperCase()
+    .replace(/-/g, "_");
+}
+
+// "Seizoen" op documenten is de collectie van het artikel (bijv. SS27),
+// niet het seizoenstype (Doorlopend / Seizoensgebonden).
+function getProductSeason(product: StoredProduct | undefined) {
+  return product?.collection?.trim() ?? "";
+}
+
+// De velden signature en termsAcceptedAt komen uit het orderprofiel. Ze
+// worden hier los gelezen, zodat deze code niet van het type afhangt.
+function readOrderSignature(
+  order: SalesOrder,
+): OrderSignature | undefined {
+  const record = order as unknown as Record<string, unknown>;
+  const raw =
+    record.signature && typeof record.signature === "object"
+      ? (record.signature as Record<string, unknown>)
+      : null;
+  const image = String(raw?.image ?? "").trim();
+
+  if (!raw || !image.startsWith("data:image/")) {
+    return undefined;
+  }
+
+  return {
+    name: String(raw.name ?? "").trim(),
+    image,
+    signedAt: String(raw.signedAt ?? "").trim(),
+    termsAccepted: Boolean(
+      String(record.termsAcceptedAt ?? "").trim(),
+    ),
+  };
+}
+
+function formatSignedAt(value: string) {
+  const date = new Date(value);
+
+  if (!value || Number.isNaN(date.getTime())) {
+    return value || "—";
+  }
+
+  return new Intl.DateTimeFormat("nl-NL", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Europe/Amsterdam",
+  })
+    .format(date)
+    .replace(",", " om");
+}
+
+function isNotProducedSalesLine(line: SalesOrderLine) {
+  return (
+    Boolean(line.productionNote?.trim()) ||
+    (line.originalQuantity ?? line.quantity) > line.quantity
+  );
 }
 
 type DocumentCustomerInput = {
@@ -728,8 +881,16 @@ function groupSalesLines(
     SalesOrderLine[]
   >();
 
+  // Op de orderbevestiging blijven regels van kleuren die niet worden
+  // geproduceerd staan (met 0 stuks), zodat de klant ziet wat vervalt.
   order.lines
-    .filter((line) => line.quantity > 0)
+    .filter(
+      (line) =>
+        line.quantity > 0 ||
+        (documentType ===
+          "SALES_ORDER_CONFIRMATION" &&
+          isNotProducedSalesLine(line)),
+    )
     .forEach((line) => {
     const key = [
       line.productId,
@@ -814,11 +975,15 @@ function groupSalesLines(
         productCode: first.productCode,
         productName: first.productName,
         brand: product?.brand ?? "",
-        season: product?.seasonType ?? "",
+        season: getProductSeason(product),
         color: first.color,
         colorCode: getBlockColorCode(
           product,
           first.color,
+          {
+            variantId: first.variantId,
+            productCode: first.productCode,
+          },
         ),
         sku: first.sku,
         barcode: "",
@@ -829,6 +994,11 @@ function groupSalesLines(
           0,
         ),
         orderNumber: order.orderNumber,
+        notProduced:
+          documentType ===
+            "SALES_ORDER_CONFIRMATION" &&
+          lines.every((line) => line.quantity === 0) &&
+          lines.some(isNotProducedSalesLine),
         salesPrice: first.unitPrice,
         recommendedRetailPrice:
           order.status === "Concept"
@@ -955,11 +1125,12 @@ function groupDeliveryLines(
       productCode: first.product_code,
       productName: first.product_name,
       brand: product?.brand ?? "",
-      season: product?.seasonType ?? "",
+      season: getProductSeason(product),
       color: first.color,
       colorCode: getBlockColorCode(
         product,
         first.color,
+        { productCode: first.product_code },
       ),
       sku: first.sku,
       barcode: "",
@@ -1079,10 +1250,16 @@ async function getSalesDefinition(
         value: order.status,
       },
     ],
+    signature:
+      documentType === "SALES_ORDER_CONFIRMATION"
+        ? readOrderSignature(order)
+        : undefined,
     articleBlocks,
     totalUnits,
     totalArticles: new Set(
-      articleBlocks.map((block) => block.productId),
+      articleBlocks
+        .filter((block) => !block.notProduced)
+        .map((block) => block.productId),
     ).size,
     subtotal:
       documentType ===
@@ -1197,6 +1374,7 @@ async function getPurchaseDefinition(
           colorCode: getBlockColorCode(
             product,
             first.color,
+            { productCode: first.productCode },
           ),
           sku: first.sku,
           barcode: "",
@@ -1403,11 +1581,12 @@ async function getInvoiceDefinition(
           productCode: first.productCode,
           productName: first.productName,
           brand: product?.brand ?? "",
-          season: product?.seasonType ?? "",
+          season: getProductSeason(product),
           color: first.color,
           colorCode: getBlockColorCode(
             product,
             first.color,
+            { productCode: first.productCode },
           ),
           sku: first.sku,
           barcode: "",
@@ -1586,11 +1765,12 @@ function getCreditNoteDefinition(
           productCode: first.productCode,
           productName: first.productName,
           brand: product?.brand ?? "",
-          season: product?.seasonType ?? "",
+          season: getProductSeason(product),
           color: first.color,
           colorCode: getBlockColorCode(
             product,
             first.color,
+            { productCode: first.productCode },
           ),
           sku: first.sku,
           barcode: "",
@@ -2352,7 +2532,9 @@ function getBlockHeight(
     definition,
   )
     ? 35
-    : 18;
+    : block.notProduced
+      ? 23
+      : 18;
 
   const { chunks } = getSizeLayout(block.sizes);
 
@@ -2432,7 +2614,9 @@ function drawArticleBlock(
   );
   const tableHeaderY = showImage
     ? y + 34
-    : y + 17;
+    : block.notProduced
+      ? y + 22
+      : y + 17;
   const firstRowY = tableHeaderY + 5;
   const dividerY = tableHeaderY - 4;
 
@@ -2518,6 +2702,22 @@ function drawArticleBlock(
     showImage ? productTextX : 95,
     y + (showImage ? 18 : 9),
   );
+
+  if (block.notProduced) {
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(7.4);
+    pdf.setTextColor(185, 28, 28);
+    pdf.text(
+      isEnglish
+        ? `Not in production: ${block.color} will not be produced`
+        : `Niet in productie: ${block.color} wordt niet geproduceerd`,
+      productTextX,
+      y + (showImage ? 24 : 14),
+    );
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(6.8);
+    pdf.setTextColor(15, 15, 15);
+  }
 
   pdf.setDrawColor(80, 80, 80);
   pdf.line(
@@ -2641,7 +2841,7 @@ function drawArticleBlock(
               row.quantities[size] ?? 0;
 
             pdf.text(
-              quantity > 0
+              quantity > 0 || block.notProduced
                 ? String(quantity)
                 : "",
               sizeColumnStart +
@@ -2857,6 +3057,7 @@ function drawNotes(
 function drawOrderApprovalBlock(
   pdf: jsPDF,
   startY: number,
+  signature?: OrderSignature,
 ) {
   const blockHeight = 53;
   const y = Math.max(startY, 214);
@@ -2880,68 +3081,109 @@ function drawOrderApprovalBlock(
 
   pdf.text(statement, MARGIN_X, y + 5);
 
-  const lineStartY = y + 22;
-  const labelWidth = 24;
-  const firstColumnX = MARGIN_X;
+  if (signature && drawSignatureImage(pdf, signature, y + 14)) {
+    return y + blockHeight;
+  }
+
+  pdf.text(
+    "Voor akkoord, met inachtneming van de algemene verkoopvoorwaarden.",
+    MARGIN_X,
+    y + 15,
+  );
+
+  const lineY = y + 25;
+  const labelWidth = 16;
   const secondColumnX = 110;
 
   const drawField = (
     label: string,
     x: number,
-    fieldY: number,
-    lineWidth: number,
   ) => {
     pdf.setFont("helvetica", "normal");
     pdf.setFontSize(6.8);
-    pdf.text(label, x, fieldY);
+    pdf.text(label, x, lineY);
     pdf.setDrawColor(80, 80, 80);
     pdf.setLineWidth(0.2);
     pdf.line(
       x + labelWidth,
-      fieldY,
-      x + labelWidth + lineWidth,
-      fieldY,
+      lineY,
+      x + labelWidth + 60,
+      lineY,
     );
   };
 
-  drawField(
-    "Plaats:",
-    firstColumnX,
-    lineStartY,
-    55,
-  );
-  drawField(
-    "Datum:",
-    secondColumnX,
-    lineStartY,
-    55,
-  );
-  drawField(
-    "Naam:",
-    firstColumnX,
-    lineStartY + 10,
-    55,
-  );
-  drawField(
-    "Functie:",
-    secondColumnX,
-    lineStartY + 10,
-    55,
-  );
+  drawField("Naam:", MARGIN_X);
+  drawField("Datum:", secondColumnX);
 
+  // Leeg vak om te printen en met de hand te tekenen.
+  const boxY = y + 30;
+  const boxHeight = 20;
+
+  pdf.setDrawColor(80, 80, 80);
+  pdf.setLineWidth(0.2);
+  pdf.rect(MARGIN_X, boxY, 80, boxHeight);
+  pdf.setFontSize(6);
+  pdf.setTextColor(110, 110, 110);
   pdf.text(
-    "Handtekening:",
-    firstColumnX,
-    lineStartY + 22,
+    "Handtekening klant",
+    MARGIN_X + 2,
+    boxY + boxHeight - 2,
   );
-  pdf.line(
-    firstColumnX + 29,
-    lineStartY + 22,
-    PAGE_WIDTH - MARGIN_X,
-    lineStartY + 22,
-  );
+  pdf.setTextColor(25, 25, 25);
 
   return y + blockHeight;
+}
+
+/** Toont de digitale handtekening; false als de afbeelding niet leesbaar is. */
+function drawSignatureImage(
+  pdf: jsPDF,
+  signature: OrderSignature,
+  imageY: number,
+) {
+  const maxWidth = 60;
+  const maxHeight = 22;
+
+  try {
+    const size = getContainedImageSize(
+      pdf,
+      signature.image,
+      maxWidth,
+      maxHeight,
+    );
+
+    pdf.setDrawColor(210, 210, 210);
+    pdf.setLineWidth(0.2);
+    pdf.rect(MARGIN_X, imageY, maxWidth, maxHeight);
+    pdf.addImage(
+      signature.image,
+      getPdfImageFormat(signature.image),
+      MARGIN_X + (maxWidth - size.width) / 2,
+      imageY + (maxHeight - size.height) / 2,
+      size.width,
+      size.height,
+    );
+  } catch {
+    return false;
+  }
+
+  pdf.setFont("helvetica", "normal");
+  pdf.setFontSize(6.8);
+  pdf.setTextColor(25, 25, 25);
+  pdf.text(
+    `Ondertekend door ${signature.name || "—"} op ${formatSignedAt(signature.signedAt)}`,
+    MARGIN_X,
+    imageY + maxHeight + 5,
+  );
+
+  if (signature.termsAccepted) {
+    pdf.text(
+      "Akkoord met de algemene verkoopvoorwaarden",
+      MARGIN_X,
+      imageY + maxHeight + 10,
+    );
+  }
+
+  return true;
 }
 
 
@@ -3143,8 +3385,32 @@ export async function createBusinessDocumentPdf(
     const salesOrder =
       getSalesOrderById(referenceId);
 
-    if (salesOrder?.status === "Concept") {
-      await fetchProducts();
+    // Artikelen (merk, seizoen, kleurnummers per variant) moeten geladen
+    // zijn; anders valt de PDF terug op lege of verkeerde waarden.
+    const storedProductIds = new Set(
+      getStoredProducts().map((product) => product.id),
+    );
+    const missingProducts = Boolean(
+      salesOrder?.lines.some(
+        (line) =>
+          line.productId &&
+          !storedProductIds.has(line.productId),
+      ),
+    );
+
+    if (
+      salesOrder?.status === "Concept" ||
+      missingProducts
+    ) {
+      try {
+        await fetchProducts();
+      } catch (error) {
+        // Bij een conceptorder zijn de actuele prijzen nodig; anders kan
+        // de PDF ook zonder opnieuw geladen artikelgegevens.
+        if (salesOrder?.status === "Concept") {
+          throw error;
+        }
+      }
     }
   }
 
@@ -3237,6 +3503,7 @@ export async function createBusinessDocumentPdf(
           y = drawOrderApprovalBlock(
             pdf,
             y + 5,
+            definition.signature,
           );
         }
       }
@@ -3260,6 +3527,7 @@ export async function createBusinessDocumentPdf(
       drawOrderApprovalBlock(
         pdf,
         y + 5,
+        definition.signature,
       );
     }
   }
