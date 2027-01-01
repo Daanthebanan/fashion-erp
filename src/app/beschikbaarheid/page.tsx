@@ -143,7 +143,7 @@ export default function AvailabilityPage() {
           </select>
         </label>
         <label>
-          Levering
+          Beschikbaarheid
           <select value={delivery} onChange={(event) => setDelivery(event.target.value as Delivery)}>
             <option value="">Alles</option>
             <option value="voorraad">Op voorraad</option>
