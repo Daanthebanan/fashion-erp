@@ -15,6 +15,7 @@ import {
 import { PageHeader } from "@/components/ui/page-header";
 import { ProductMediaManager } from "@/components/articles/product-media-manager";
 import { InventoryMovements } from "@/components/inventory/inventory-movements";
+import { VariantMatrix } from "./variant-matrix";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
   deleteProduct,
@@ -95,6 +96,10 @@ export default function ProductDetailPage() {
 
   const [product, setProduct] =
     useState<Product | null>(null);
+
+  // Varianten als matrix (kleur × maat, zoals de order) of als lijst per SKU.
+  const [variantView, setVariantView] =
+    useState<"matrix" | "list">("matrix");
 
   const [isLoaded, setIsLoaded] =
     useState(false);
@@ -835,14 +840,39 @@ export default function ProductDetailPage() {
             </p>
           </div>
 
-          <Link
-            href={`/artikelen/${product.id}/bewerken`}
-            className="button button-secondary"
-          >
-            Varianten beheren
-          </Link>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <div className={styles.viewToggle} role="group" aria-label="Weergave varianten">
+              <button
+                type="button"
+                className={variantView === "matrix" ? styles.viewToggleActive : undefined}
+                onClick={() => setVariantView("matrix")}
+              >
+                Per kleur
+              </button>
+              <button
+                type="button"
+                className={variantView === "list" ? styles.viewToggleActive : undefined}
+                onClick={() => setVariantView("list")}
+              >
+                Per SKU
+              </button>
+            </div>
+            <Link
+              href={`/artikelen/${product.id}/bewerken`}
+              className="button button-secondary"
+            >
+              Varianten beheren
+            </Link>
+          </div>
         </div>
 
+        {variantView === "matrix" ? (
+          <VariantMatrix
+            product={product}
+            hasBarcode={(variantId) => Boolean(getPrimaryBarcode(variantId))}
+            onBarcode={openBarcodePanel}
+          />
+        ) : (
         <div className="table-wrapper">
           <table className="data-table">
             <thead>
@@ -1033,6 +1063,7 @@ export default function ProductDetailPage() {
             </tbody>
           </table>
         </div>
+        )}
       </section>
 
       {product.variants.length > 0 && (

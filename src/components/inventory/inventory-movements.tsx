@@ -41,9 +41,9 @@ export function InventoryMovements({
 
   if (movements.length === 0) {
     return (
-      <div>
-        Geen voorraadmutaties gevonden.
-      </div>
+      <p style={{ margin: 0, padding: "16px 20px", color: "#87919e", fontSize: 14 }}>
+        Nog geen voorraadmutaties.
+      </p>
     );
   }
 
