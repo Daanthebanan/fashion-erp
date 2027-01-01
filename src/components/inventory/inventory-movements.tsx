@@ -11,6 +11,15 @@ type Movement = {
   created_at: string;
 };
 
+const MOVEMENT_LABELS: Record<string, string> = {
+  INITIAL: "Beginvoorraad",
+  CORRECTION: "Correctie",
+  GOODS_RECEIPT: "Ontvangst",
+  SALES_SHIPMENT: "Levering",
+  RESERVATION: "Reservering",
+  RELEASE: "Reservering vrijgegeven",
+};
+
 export function InventoryMovements({
   variantId,
 }: {
@@ -52,7 +61,7 @@ export function InventoryMovements({
       {movements.map((movement) => (
         <div key={movement.id}>
           <div>
-            {movement.movement_type}
+            {MOVEMENT_LABELS[movement.movement_type] ?? movement.movement_type}
           </div>
 
           <div>

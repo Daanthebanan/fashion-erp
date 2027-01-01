@@ -428,3 +428,22 @@
   color: #87919e;
   font-size: 12px;
 }
+
+.stockLocation {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 16px 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.stockLocation select {
+  height: 32px;
+  min-width: 200px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  padding: 0 8px;
+  font-size: 12px;
+}

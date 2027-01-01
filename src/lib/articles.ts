@@ -125,6 +125,8 @@ export type ProductInput = {
   sizes: string[];
 
   stockByVariant?: Record<string, number>;
+  /** Magazijn waar de ingevulde beginvoorraad wordt geboekt (leeg = standaardmagazijn). */
+  initialStockLocationId?: string;
   importedVariants?: Array<{
     id?: string;
     sku?: string;

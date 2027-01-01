@@ -1,3 +1,4 @@
+import { bookInitialStock } from "@/lib/stock-service";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { AccessError, getAccess, requireAgency } from "@/lib/auth/access";
@@ -351,6 +352,17 @@ export async function POST(request: Request) {
         throw new ApiError(variantError.message, 500);
       }
     }
+
+    // Ingevulde beginvoorraad ook echt als voorraad boeken.
+    const { data: savedVariants } = await supabase
+      .from("product_variants")
+      .select("id, profile")
+      .eq("product_id", savedProduct.id);
+    await bookInitialStock(
+      organizationId,
+      (savedVariants ?? []) as { id: string; profile: unknown }[],
+      String((product as Record<string, unknown>).initialStockLocationId ?? ""),
+    );
 
     const { data, error } = await supabase
       .from("products")

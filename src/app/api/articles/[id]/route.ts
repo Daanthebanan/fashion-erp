@@ -1,3 +1,4 @@
+import { bookInitialStock } from "@/lib/stock-service";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getAccess } from "@/lib/auth/access";
@@ -626,6 +627,18 @@ export async function PUT(
        * blijft de historische orderregel geldig.
        */
     }
+
+    // Ingevulde beginvoorraad ook echt als voorraad boeken (alleen voor
+    // varianten die nog geen voorraadregel hebben).
+    const { data: savedVariants } = await supabase
+      .from("product_variants")
+      .select("id, profile")
+      .eq("product_id", productId);
+    await bookInitialStock(
+      organizationId,
+      (savedVariants ?? []) as { id: string; profile: unknown }[],
+      String((payload as Record<string, unknown>).initialStockLocationId ?? ""),
+    );
 
     const { data, error } = await supabase
       .from("products")

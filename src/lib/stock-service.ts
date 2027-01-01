@@ -453,3 +453,68 @@ export async function resyncAllVariantStockProfiles(
 
   return variantIds.length;
 }
+
+/**
+ * Beginvoorraad die bij een artikel is ingevuld (profile.physicalStock) echt
+ * als voorraad boeken in het hoofdmagazijn, met een voorraadmutatie
+ * "Beginvoorraad". Alleen voor varianten die nog geen voorraadregel hebben:
+ * daarna loopt voorraad via ontvangsten, leveringen en correcties.
+ */
+export async function bookInitialStock(
+  organizationId: string,
+  variants: { id: string; profile?: unknown }[],
+  locationId = "",
+) {
+  const wanted = variants
+    .map((variant) => ({
+      id: String(variant.id),
+      quantity: Math.trunc(
+        Number(((variant.profile ?? {}) as Record<string, unknown>).physicalStock) || 0,
+      ),
+    }))
+    .filter((variant) => variant.id && variant.quantity > 0);
+  if (!wanted.length) return 0;
+
+  const supabase = await createClient();
+  const { data: existing, error } = await supabase
+    .from("stock_balances")
+    .select("variant_id")
+    .eq("organization_id", organizationId)
+    .in(
+      "variant_id",
+      wanted.map((variant) => variant.id),
+    );
+  if (error) throw new Error(error.message);
+  const hasBalance = new Set((existing ?? []).map((row) => String(row.variant_id)));
+  const todo = wanted.filter((variant) => !hasBalance.has(variant.id));
+  if (!todo.length) return 0;
+
+  // Gekozen magazijn (moet bij dit bedrijf horen en actief zijn), anders het standaardmagazijn.
+  let location: { id: string } | null = null;
+  if (locationId) {
+    const { data: chosen } = await supabase
+      .from("stock_locations")
+      .select("id")
+      .eq("organization_id", organizationId)
+      .eq("id", locationId)
+      .eq("active", true)
+      .maybeSingle();
+    location = chosen ? { id: String(chosen.id) } : null;
+  }
+  if (!location) {
+    const { getDefaultStockLocation } = await import("@/lib/stock-location");
+    location = { id: String((await getDefaultStockLocation(organizationId)).id) };
+  }
+  const target = location;
+  for (const variant of todo) {
+    await increaseStock({
+      organizationId,
+      variantId: variant.id,
+      locationId: target.id,
+      quantity: variant.quantity,
+      movementType: "INITIAL",
+      referenceType: "BEGINVOORRAAD",
+    });
+  }
+  return todo.length;
+}
