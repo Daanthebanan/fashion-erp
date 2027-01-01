@@ -229,11 +229,11 @@ export default function AvailabilityPage() {
                               padding: "1px 6px",
                               fontSize: 11,
                               fontWeight: 600,
-                              background: row.stock > 0 ? "#e7f5ec" : "#111111",
-                              color: row.stock > 0 ? "#146c3a" : "#ffffff",
+                              background: row.total <= 10 ? "#e8860c" : row.stock > 0 ? "#e7f5ec" : "#111111",
+                              color: row.total <= 10 ? "#ffffff" : row.stock > 0 ? "#146c3a" : "#ffffff",
                             }}
                           >
-                            {row.stock > 0 ? "Op voorraad" : "Pre-order"}
+                            {row.total <= 10 ? "Bijna uitverkocht" : row.stock > 0 ? "Op voorraad" : "Pre-order"}
                           </span>
                         </div>
                       )}
