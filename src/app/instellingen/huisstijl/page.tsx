@@ -10,17 +10,17 @@ export default function BrandingPage() {
       <PageHeader
         eyebrow="Bedrijfsinstellingen"
         title="Huisstijl"
-        description="STITCH ERP Fashion Management heeft een vaste systeemhuisstijl."
+        description="STiTch ERP Fashion Management heeft een vaste systeemhuisstijl."
       />
 
       <section className={styles.grid}>
         <article className="content-card">
           <div className={styles.message}>
-            <span>STITCH ERP</span>
+            <span>STiTch ERP</span>
             <h2>ERP FASHION MANAGEMENT</h2>
             <p>
               De naam, het systeemlogo en de interfacekleuren zijn vaste
-              onderdelen van STITCH en kunnen niet door gebruikers worden
+              onderdelen van STiTch en kunnen niet door gebruikers worden
               gewijzigd.
             </p>
 

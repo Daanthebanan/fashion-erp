@@ -1141,7 +1141,7 @@ a {
 }
 
 
-/* STITCH Fashion ERP visual identity */
+/* STiTch Fashion ERP visual identity */
 :root {
   --background: #f5f7fb;
   --surface: #ffffff;
@@ -1335,7 +1335,7 @@ body {
 }
 
 
-/* STITCH UI MATCH V2 */
+/* STiTch UI MATCH V2 */
 :root {
   --stitch-font:
     Inter,
@@ -1575,7 +1575,7 @@ body {
 }
 
 
-/* Functional STITCH topbar */
+/* Functional STiTch topbar */
 .topbar-popover-anchor {
   position: relative;
 }

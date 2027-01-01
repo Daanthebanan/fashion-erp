@@ -381,7 +381,7 @@ export function PhotoEditor({
           }}
           onError={() =>
             setError(
-              "Deze browser kan de foto niet tonen (vaak bij HEIC). Je kunt hem wel opslaan zonder te bewerken, of Stitch openen in Safari.",
+              "Deze browser kan de foto niet tonen (vaak bij HEIC). Je kunt hem wel opslaan zonder te bewerken, of STiTch openen in Safari.",
             )
           }
         />

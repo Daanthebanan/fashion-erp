@@ -39,9 +39,9 @@ const settings = [
     label: "Communicatie",
   },
   {
-    title: "STITCH-huisstijl",
+    title: "STiTch-huisstijl",
     description:
-      "Bekijk de vaste merk- en systeemhuisstijl van STITCH ERP Fashion Management.",
+      "Bekijk de vaste merk- en systeemhuisstijl van STiTch ERP Fashion Management.",
     href: "/instellingen/huisstijl",
     label: "Vaste systeemstijl",
   },
@@ -83,7 +83,7 @@ const settings = [
   {
     title: "Back-up en herstel",
     description:
-      "Exporteer en herstel de lokale STITCH-testgegevens.",
+      "Exporteer en herstel de lokale STiTch-testgegevens.",
     href: "/instellingen/backup",
     label: "Dataveiligheid",
   },
@@ -109,7 +109,7 @@ export default function SettingsPage() {
       <PageHeader
         eyebrow="Beheer"
         title="Instellingen"
-        description="Beheer STITCH ERP vanuit één overzicht."
+        description="Beheer STiTch ERP vanuit één overzicht."
       />
 
       <section className={styles.grid}>

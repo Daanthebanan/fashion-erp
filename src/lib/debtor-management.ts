@@ -180,7 +180,7 @@ Wij verzoeken je het openstaande bedrag zo spoedig mogelijk te voldoen. Heb je i
 
 Met vriendelijke groet,
 
-STITCH`,
+STiTch`,
     };
   }
 
@@ -199,7 +199,7 @@ Mogelijk is de betaling aan je aandacht ontsnapt. Zou je het bedrag willen voldo
 
 Met vriendelijke groet,
 
-STITCH`,
+STiTch`,
   };
 }
 
@@ -314,7 +314,7 @@ export function syncMockExactPayments() {
     // Sandboxgedrag:
     // als Exact voor deze klant geen openstaand saldo
     // meer toont, boeken we het resterende factuurbedrag
-    // als betaling terug naar STITCH.
+    // als betaling terug naar STiTch.
     if (
       link.openAmount === 0 &&
       getInvoiceOutstandingAmount(invoice) > 0

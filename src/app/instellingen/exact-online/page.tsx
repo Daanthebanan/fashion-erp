@@ -172,7 +172,7 @@ export default function ExactOnlineBridgePage() {
           <div>
             <h2>Klanten synchroniseren</h2>
             <p>
-              Koppel STITCH-klanten, importeer
+              Koppel STiTch-klanten, importeer
               mockklanten uit Exact en bekijk
               openstaande posten.
             </p>
@@ -191,7 +191,7 @@ export default function ExactOnlineBridgePage() {
             <h2>Facturen exporteren</h2>
             <p>
               Zet iedere definitieve
-              STITCH-factuur één-op-één door naar
+              STiTch-factuur één-op-één door naar
               Exact met hetzelfde factuurnummer als
               referentie.
             </p>
@@ -438,7 +438,7 @@ export default function ExactOnlineBridgePage() {
                 Alle klanten synchroniseren
               </strong>
               <span>
-                STITCH is leidend, inclusief
+                STiTch is leidend, inclusief
                 betalingstermijn.
               </span>
             </button>
@@ -467,7 +467,7 @@ export default function ExactOnlineBridgePage() {
                 Exportwachtrij verwerken
               </strong>
               <span>
-                Eén STITCH-factuur wordt één
+                Eén STiTch-factuur wordt één
                 Exact-verkoopfactuur.
               </span>
             </button>

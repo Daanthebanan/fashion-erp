@@ -137,7 +137,7 @@ export function buildAssistantDataSnapshot() {
   return {
     generatedAt: now.toISOString(),
     scope:
-      "Read-only samenvatting van lokale STITCH-data",
+      "Read-only samenvatting van lokale STiTch-data",
     totals: {
       customers: getCustomers().length,
       suppliers: getSuppliers().length,

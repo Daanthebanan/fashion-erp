@@ -523,7 +523,7 @@ export function Topbar() {
             className="stitch-command"
             role="dialog"
             aria-modal="true"
-            aria-label="Zoeken in STITCH"
+            aria-label="Zoeken in STiTch"
           >
             <div className="stitch-command-input">
               <AppIcon

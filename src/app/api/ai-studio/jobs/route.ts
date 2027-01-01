@@ -313,7 +313,7 @@ export async function POST(request: Request) {
 
     if (!body) {
       throw new ApiError(
-        "Ververs de pagina en probeer het opnieuw; Stitch is bijgewerkt.",
+        "Ververs de pagina en probeer het opnieuw; STiTch is bijgewerkt.",
       );
     }
 

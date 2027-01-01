@@ -48,8 +48,8 @@ export function StitchAssistant() {
         id: "welcome",
         role: "assistant",
         text:
-          "Hoi! Ik help je met het gebruik van STITCH en met read-only vragen over de gegevens in het systeem. Ik wijzig nooit zelfstandig gegevens.",
-        source: "STITCH Assistant",
+          "Hoi! Ik help je met het gebruik van STiTch en met read-only vragen over de gegevens in het systeem. Ik wijzig nooit zelfstandig gegevens.",
+        source: "STiTch Assistant",
       },
     ]);
 
@@ -153,10 +153,10 @@ export function StitchAssistant() {
           setOpen((current) => !current)
         }
         aria-expanded={open}
-        aria-label="STITCH Assistant openen"
+        aria-label="STiTch Assistant openen"
       >
         <span>✦</span>
-        <strong>STITCH Assistant</strong>
+        <strong>STiTch Assistant</strong>
       </button>
 
       {open && (
@@ -164,7 +164,7 @@ export function StitchAssistant() {
           <header className={styles.header}>
             <div>
               <strong>
-                STITCH Assistant
+                STiTch Assistant
               </strong>
               <span>
                 Uitleg en read-only data

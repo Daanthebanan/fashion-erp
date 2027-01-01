@@ -946,7 +946,7 @@ function getSenderCompanyName() {
   return (
     settings.company.tradeName ||
     settings.company.name ||
-    "STITCH-gebruiker"
+    "STiTch-gebruiker"
   );
 }
 
@@ -985,7 +985,7 @@ De verwachte leverdatum is ${formatDate(
 
 Met vriendelijke groet,
 
-STITCH ERP Fashion Management`,
+STiTch ERP Fashion Management`,
       includeAttachment: true,
       attachment: createHtmlAttachment(
         `Inkooporder-${order.orderNumber}.html`,
@@ -1145,7 +1145,7 @@ Hierbij ontvang je een kopie van de pakbon voor order ${order.orderNumber}.
 
 Met vriendelijke groet,
 
-STITCH ERP Fashion Management`,
+STiTch ERP Fashion Management`,
       includeAttachment: true,
       attachment: createHtmlAttachment(
         `Pakbon-${documentNumber}.html`,
@@ -1196,7 +1196,7 @@ Deze creditfactuur heeft betrekking op factuur ${credit.originalInvoiceNumber} e
 
 Met vriendelijke groet,
 
-STITCH ERP Fashion Management`,
+STiTch ERP Fashion Management`,
       includeAttachment: true,
       recipientName,
       companyName: credit.customerName,
@@ -1262,7 +1262,7 @@ De vervaldatum is ${formatDate(
 
 Met vriendelijke groet,
 
-STITCH ERP Fashion Management`,
+STiTch ERP Fashion Management`,
     includeAttachment: true,
     attachment: createHtmlAttachment(
       `Factuur-${invoice.invoiceNumber}.html`,

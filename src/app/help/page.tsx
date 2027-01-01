@@ -64,7 +64,7 @@ export default function HelpPage() {
       <PageHeader
         eyebrow="Ondersteuning"
         title="Helpcentrum"
-        description="Handleidingen, stappenplannen en antwoorden voor het volledige STITCH Fashion ERP."
+        description="Handleidingen, stappenplannen en antwoorden voor het volledige STiTch Fashion ERP."
       />
 
       <section className={styles.hero}>
@@ -74,7 +74,7 @@ export default function HelpPage() {
           </h2>
           <p>
             Zoek op een handeling, document,
-            foutmelding of onderdeel van STITCH.
+            foutmelding of onderdeel van STiTch.
           </p>
         </div>
 

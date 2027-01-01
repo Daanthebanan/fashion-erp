@@ -16,7 +16,7 @@ export const brandingChangedEvent =
   "stitch-erp-branding-changed";
 
 export const defaultBrandingSettings: BrandingSettings = {
-  appName: "STITCH ERP",
+  appName: "STiTch ERP",
   subtitle: "Fashion management",
   primaryColor: "#0875c1",
   sidebarColor: "#263746",

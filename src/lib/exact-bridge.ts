@@ -172,14 +172,14 @@ const defaultSettings: ExactBridgeSettings = {
   mode: "sandbox",
   connectionStatus: "Sandbox actief",
   administrationCode: "001",
-  administrationName: "STITCH Demo Administratie",
+  administrationName: "STiTch Demo Administratie",
   salesJournalCode: "70",
   revenueAccountCode: "8000",
   vatCode: "VH",
   compactInvoiceItemCode: "STITCH-OMZET",
   compactCreditItemCode: "STITCH-CREDIT",
-  compactInvoiceDescription: "Omzet volgens STITCH-factuur",
-  compactCreditDescription: "Credit volgens STITCH-creditfactuur",
+  compactInvoiceDescription: "Omzet volgens STiTch-factuur",
+  compactCreditDescription: "Credit volgens STiTch-creditfactuur",
   syncCustomersAutomatically: true,
   exportInvoicesAutomatically: true,
   importOpenItems: true,
@@ -404,7 +404,7 @@ export function syncCustomerToExact(
       entityId: customerId,
       action: "Klant synchroniseren",
       status: "Succes",
-      message: `${customer.companyName} is vanuit STITCH naar Exact gesynchroniseerd. Betalingstermijn: ${customer.paymentDays} dagen.`,
+      message: `${customer.companyName} is vanuit STiTch naar Exact gesynchroniseerd. Betalingstermijn: ${customer.paymentDays} dagen.`,
     });
 
     return updated;
@@ -507,7 +507,7 @@ export function importCustomerFromExact(
     transactionNature: "Goederen",
     language: "Nederlands",
 
-    // STITCH blijft leidend. Bij eerste import
+    // STiTch blijft leidend. Bij eerste import
     // nemen we de bestaande Exact-conditie éénmalig over.
     paymentDays: source.paymentDays || 30,
     paymentDiscountPercentage:
@@ -534,7 +534,7 @@ export function importCustomerFromExact(
     entityId: customer.id,
     action: "Klant importeren",
     status: "Succes",
-    message: `${customer.companyName} is vanuit Exact naar STITCH geïmporteerd.`,
+    message: `${customer.companyName} is vanuit Exact naar STiTch geïmporteerd.`,
   });
 
   return customer;

@@ -249,7 +249,7 @@ export default function CustomerOrderPortal() {
               Veilig orderportaal
             </strong>
             <span>
-              STITCH Fashion ERP
+              STiTch Fashion ERP
             </span>
           </div>
 
@@ -305,7 +305,7 @@ export default function CustomerOrderPortal() {
 
           <small>
             Controleer altijd of het webadres
-            van het vertrouwde STITCH-portaal
+            van het vertrouwde STiTch-portaal
             is.
           </small>
         </section>

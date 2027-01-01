@@ -116,7 +116,7 @@ export const defaultCompanySettings: CompanySettings = {
     showBankDetails: true,
     showVatNumber: true,
     footerText:
-      "Dit document is gegenereerd vanuit STITCH ERP Fashion Management.",
+      "Dit document is gegenereerd vanuit STiTch ERP Fashion Management.",
     paymentText:
       "Gelieve het factuurbedrag binnen de afgesproken betalingstermijn te voldoen.",
   },

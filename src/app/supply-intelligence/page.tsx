@@ -106,7 +106,7 @@ export default function SupplyIntelligencePage() {
       <PageHeader
         eyebrow="Inkoop"
         title="Supply Intelligence"
-        description="STITCH bouwt vanaf de eerste order historie op per maat, kleur, materiaal, pasvorm en type kledingstuk."
+        description="STiTch bouwt vanaf de eerste order historie op per maat, kleur, materiaal, pasvorm en type kledingstuk."
       />
 
       <section className={styles.metricGrid}>
@@ -251,7 +251,7 @@ export default function SupplyIntelligencePage() {
           {rows.length === 0 && (
             <div className={styles.empty}>
               Nog onvoldoende historische data.
-              STITCH begint automatisch vanaf de
+              STiTch begint automatisch vanaf de
               eerste order.
             </div>
           )}

@@ -56,7 +56,7 @@ export default function ExactInvoicesPage() {
       <PageHeader
         eyebrow="Exact Online Bridge"
         title="Factuurexport"
-        description="Iedere STITCH-factuur wordt één verkoopfactuur op dezelfde klant in Exact."
+        description="Iedere STiTch-factuur wordt één verkoopfactuur op dezelfde klant in Exact."
       />
 
       {message && (
@@ -78,7 +78,7 @@ export default function ExactInvoicesPage() {
               Exportwachtrij
             </h2>
             <p className="content-card-description">
-              Het STITCH-factuurnummer wordt als
+              Het STiTch-factuurnummer wordt als
               referentie gebruikt.
             </p>
           </div>
@@ -88,7 +88,7 @@ export default function ExactInvoicesPage() {
           <table className="data-table">
             <thead>
               <tr>
-                <th>STITCH-factuur</th>
+                <th>STiTch-factuur</th>
                 <th>Klant</th>
                 <th>Exact-klant</th>
                 <th>Referentie</th>

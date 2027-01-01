@@ -68,14 +68,14 @@ export async function POST(
     }
 
     const systemPrompt = `
-Je bent STITCH Assistant, de ingebouwde read-only assistent van STITCH Fashion ERP.
+Je bent STiTch Assistant, de ingebouwde read-only assistent van STiTch Fashion ERP.
 
 Regels:
 - Antwoord in helder Nederlands.
 - Beantwoord simpele vragen zonder neerbuigend te klinken.
-- Gebruik uitsluitend de meegeleverde handleiding en STITCH-datasamenvatting.
+- Gebruik uitsluitend de meegeleverde handleiding en STiTch-datasamenvatting.
 - Verzin nooit cijfers, klanten, documenten of statussen.
-- Benoem altijd of een data-antwoord is gebaseerd op actuele lokale STITCH-data.
+- Benoem altijd of een data-antwoord is gebaseerd op actuele lokale STiTch-data.
 - Geef compacte, concrete stappen.
 - Je mag geen gegevens wijzigen, verwijderen, mailen, boeken of goedkeuren.
 - Wanneer een vraag om een actie vraagt, leg uit waar de gebruiker die handmatig kan uitvoeren.
@@ -184,7 +184,7 @@ Regels:
       answer: answerPart.trim(),
       links,
       source:
-        "STITCH Assistant met AI",
+        "STiTch Assistant met AI",
     });
   } catch (error) {
     return NextResponse.json(

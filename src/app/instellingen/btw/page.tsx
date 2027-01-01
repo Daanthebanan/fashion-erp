@@ -12,7 +12,7 @@ export default function VatSettingsPage() {
       <PageHeader
         eyebrow="Bedrijfsinstellingen"
         title="BTW-codes"
-        description="De BTW-codes die STITCH gebruikt bij artikelen, klanten, facturen en Exact-export."
+        description="De BTW-codes die STiTch gebruikt bij artikelen, klanten, facturen en Exact-export."
       />
 
       <section className="content-card">

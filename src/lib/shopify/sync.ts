@@ -638,7 +638,7 @@ export async function runProductSync(
           code: product.code,
           name: product.name,
           action: "draft",
-          reason: product.status !== "Actief" ? `in Stitch ${product.status}` : reason,
+          reason: product.status !== "Actief" ? `in STiTch ${product.status}` : reason,
           shopifyProductId: link.shopify_product_id,
           variants: product.variants.length,
           variantsRemoved: 0,
@@ -751,7 +751,7 @@ export async function runProductSync(
           result.log.push({
             level: "warn",
             productCode: product.code,
-            message: `Foto ${media.name} staat goedgekeurd in Stitch, maar het bestand ontbreekt in de opslag.`,
+            message: `Foto ${media.name} staat goedgekeurd in STiTch, maar het bestand ontbreekt in de opslag.`,
           });
         }
       }

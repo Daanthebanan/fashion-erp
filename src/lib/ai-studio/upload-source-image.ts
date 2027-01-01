@@ -15,7 +15,7 @@ function post(url: string, body: unknown) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   }).catch(() => {
-    throw new Error("Geen verbinding met Stitch. Controleer je internet en probeer het opnieuw.");
+    throw new Error("Geen verbinding met STiTch. Controleer je internet en probeer het opnieuw.");
   });
 }
 

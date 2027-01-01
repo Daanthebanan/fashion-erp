@@ -72,7 +72,7 @@ export default function DebtorsPage() {
   async function sendReminder(invoiceId: string) {
     try {
       const log = await sendInvoiceReminder(invoiceId);
-      setMessage(`${log.level} voor ${log.invoiceNumber} is vanuit STITCH verstuurd.`);
+      setMessage(`${log.level} voor ${log.invoiceNumber} is vanuit STiTch verstuurd.`);
       setError("");
       reload();
     } catch (caughtError) {

@@ -64,7 +64,7 @@ function articleAnswer(
         ]
       : [],
     source:
-      "STITCH-handleiding",
+      "STiTch-handleiding",
   };
 }
 
@@ -103,7 +103,7 @@ export function answerLocally(
         },
       ],
       source:
-        "Actuele lokale STITCH-data",
+        "Actuele lokale STiTch-data",
     };
   }
 
@@ -131,7 +131,7 @@ export function answerLocally(
         },
       ],
       source:
-        "Actuele lokale STITCH-data",
+        "Actuele lokale STiTch-data",
     };
   }
 
@@ -161,7 +161,7 @@ export function answerLocally(
         },
       ],
       source:
-        "Actuele lokale STITCH-data",
+        "Actuele lokale STiTch-data",
     };
   }
 
@@ -180,7 +180,7 @@ export function answerLocally(
         },
       ],
       source:
-        "Actuele lokale STITCH-data",
+        "Actuele lokale STiTch-data",
     };
   }
 
@@ -197,7 +197,7 @@ export function answerLocally(
         },
       ],
       source:
-        "Actuele lokale STITCH-data",
+        "Actuele lokale STiTch-data",
     };
   }
 
@@ -226,7 +226,7 @@ export function answerLocally(
         },
       ],
       source:
-        "Actuele lokale STITCH-data",
+        "Actuele lokale STiTch-data",
     };
   }
 
@@ -247,6 +247,6 @@ export function answerLocally(
       },
     ],
     source:
-      "Lokale STITCH-assistent",
+      "Lokale STiTch-assistent",
   };
 }

@@ -71,7 +71,7 @@ export default function ImportCenterPage() {
       <PageHeader
         eyebrow="Gegevensbeheer"
         title="Import Center"
-        description="Breng bestaande gegevens gecontroleerd over naar STITCH. Artikelimport is als eerste beschikbaar."
+        description="Breng bestaande gegevens gecontroleerd over naar STiTch. Artikelimport is als eerste beschikbaar."
       />
 
       <section className={styles.introCard}>

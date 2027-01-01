@@ -61,7 +61,7 @@ export default function ExactCustomersPage() {
       <PageHeader
         eyebrow="Exact Online Bridge"
         title="Klantensynchronisatie"
-        description="STITCH is leidend voor klantgegevens, prijsafspraken en betalingstermijnen."
+        description="STiTch is leidend voor klantgegevens, prijsafspraken en betalingstermijnen."
       />
 
       {message && (
@@ -81,7 +81,7 @@ export default function ExactCustomersPage() {
           <div className="content-card-header">
             <div>
               <h2 className="content-card-title">
-                STITCH-klanten
+                STiTch-klanten
               </h2>
               <p className="content-card-description">
                 Koppel bestaande Exact-relaties of

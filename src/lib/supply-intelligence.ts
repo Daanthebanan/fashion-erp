@@ -285,7 +285,7 @@ export function getSimpleOrderAdvice() {
     colorCurve: colorCurve.slice(0, 10),
     message:
       sizeCurve.length === 0
-        ? "STITCH begint vanaf de eerste order met het opbouwen van verkoop- en retourhistorie."
+        ? "STiTch begint vanaf de eerste order met het opbouwen van verkoop- en retourhistorie."
         : "Gebruik de netto verkoopaandelen als eerste richtlijn voor de maat- en kleurverdeling van een volgende inkooporder.",
   };
 }

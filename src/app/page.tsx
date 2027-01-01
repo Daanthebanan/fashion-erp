@@ -439,7 +439,7 @@ export default function DashboardPage() {
       <PageHeader
         eyebrow="Overzicht"
         title="Dashboard"
-        description="De belangrijkste actuele informatie uit STITCH ERP."
+        description="De belangrijkste actuele informatie uit STiTch ERP."
         action={
           <div className="button-group">
             <Link

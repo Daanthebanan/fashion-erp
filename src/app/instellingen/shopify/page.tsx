@@ -118,7 +118,7 @@ export default function ShopifySettingsPage() {
       <PageHeader
         eyebrow="Instellingen"
         title="Shopify"
-        description="Artikelen, prijzen, foto's en voorraad van Stitch naar de webshop. Stitch is de bron."
+        description="Artikelen, prijzen, foto's en voorraad van STiTch naar de webshop. STiTch is de bron."
       />
 
       {error ? (
@@ -147,7 +147,7 @@ export default function ShopifySettingsPage() {
             {status.connection.taxesIncluded === false ? (
               <div style={{ color: "var(--warning)" }}>
                 Let op: in Shopify staat &quot;Prijzen zijn inclusief btw&quot; uit. De CAP uit
-                Stitch is inclusief btw; zet dit aan bij Instellingen &gt; Belastingen en heffingen.
+                STiTch is inclusief btw; zet dit aan bij Instellingen &gt; Belastingen en heffingen.
               </div>
             ) : null}
           </div>
