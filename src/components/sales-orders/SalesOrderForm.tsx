@@ -173,8 +173,16 @@ export function SalesOrderForm({
             headers: {
               "Content-Type": "application/json",
             },
+            // Per artikel en kleur de foto van die kleur (met de hoofdfoto als
+            // terugval), zodat elke kleurregel zijn eigen foto heeft.
             body: JSON.stringify({
               productIds,
+              items: productResult.flatMap((product) =>
+                [...new Set(product.variants.map((variant) => variant.color))].map((color) => ({
+                  productId: product.id,
+                  color,
+                })),
+              ),
             }),
           },
         );
@@ -244,7 +252,9 @@ export function SalesOrderForm({
                 product.code,
                 colorCode,
               ),
-              imageUrl: primaryImageUrl,
+              imageUrl:
+                mediaByProduct[`${product.id}::${variant.color.trim().toLowerCase()}`]?.imageUrl ??
+                primaryImageUrl,
               variantId: variant.id,
               sku: variant.sku,
               size: variant.size,

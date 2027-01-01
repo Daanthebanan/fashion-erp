@@ -1100,76 +1100,90 @@ export function ArticleForm({
               </div>
             )}
 
-            <div className="table-wrapper">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Kleur</th>
-                    <th>Maat</th>
-                    <th>EAN</th>
-                    <th className="table-number">
-                      Beginvoorraad
-                    </th>
-                  </tr>
-                </thead>
-
-                <tbody>
-                  {variantRows.map((variant) => (
-                    <tr key={variant.key}>
-                      <td className="table-primary">
-                        {variant.color}
-                      </td>
-
-                      <td>{variant.size}</td>
-
-                      <td>
-                        {eanMode === "NONE" ? (
-                          <span className={styles.eanMuted}>Geen EAN</span>
-                        ) : eanMode === "AUTO" ? (
-                          <span className={styles.eanPreview}>Automatisch</span>
-                        ) : (
-                          <select
-                            className={styles.eanSelect}
-                            value={eanByVariant[variant.key] ?? ""}
-                            onChange={(event) =>
-                              changeVariantEan(variant.key, event.target.value)
-                            }
-                          >
-                            <option value="">Geen EAN</option>
-                            {getManualEanOptions(variant.key).map((item) => (
-                              <option key={item.ean} value={item.ean}>
-                                {item.ean}
-                              </option>
-                            ))}
-                          </select>
-                        )}
-                      </td>
-
-                      <td className="table-number">
-                        <input
-                          className={
-                            styles.stockInput
-                          }
-                          type="number"
-                          min="0"
-                          value={
-                            stockByVariant[
-                              variant.key
-                            ] ?? 0
-                          }
-                          onChange={(event) =>
-                            changeVariantStock(
-                              variant.key,
-                              event.target.value,
-                            )
-                          }
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            {/* Zoals op de verkooporder: per kleur één regel, de maten naast elkaar. */}
+            {(() => {
+              const matrixColors = [...new Set(variantRows.map((variant) => variant.color))];
+              const matrixSizes = [...new Set(variantRows.map((variant) => variant.size))];
+              const byKey = new Map(variantRows.map((variant) => [`${variant.color}|${variant.size}`, variant]));
+              return (
+                <div className="table-wrapper">
+                  <table className={`data-table ${styles.stockMatrix}`}>
+                    <thead>
+                      <tr>
+                        <th>Kleur</th>
+                        {matrixSizes.map((size) => (
+                          <th key={size} className={styles.stockMatrixSize}>
+                            {size}
+                          </th>
+                        ))}
+                        <th className="table-number">Totaal</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {matrixColors.map((color) => {
+                        const total = matrixSizes.reduce((sum, size) => {
+                          const variant = byKey.get(`${color}|${size}`);
+                          return sum + (variant ? Number(stockByVariant[variant.key] ?? 0) || 0 : 0);
+                        }, 0);
+                        return (
+                          <tr key={color}>
+                            <td className="table-primary">{color}</td>
+                            {matrixSizes.map((size) => {
+                              const variant = byKey.get(`${color}|${size}`);
+                              if (!variant) {
+                                return (
+                                  <td key={size} className={styles.stockMatrixCell}>
+                                    –
+                                  </td>
+                                );
+                              }
+                              return (
+                                <td key={size} className={styles.stockMatrixCell}>
+                                  <input
+                                    className={styles.stockInput}
+                                    type="number"
+                                    min="0"
+                                    aria-label={`Beginvoorraad ${color} ${size}`}
+                                    value={stockByVariant[variant.key] ?? 0}
+                                    onChange={(event) => changeVariantStock(variant.key, event.target.value)}
+                                  />
+                                  {eanMode === "MANUAL" && (
+                                    <select
+                                      className={styles.eanSelect}
+                                      aria-label={`EAN ${color} ${size}`}
+                                      value={eanByVariant[variant.key] ?? ""}
+                                      onChange={(event) => changeVariantEan(variant.key, event.target.value)}
+                                    >
+                                      <option value="">Geen EAN</option>
+                                      {getManualEanOptions(variant.key).map((item) => (
+                                        <option key={item.ean} value={item.ean}>
+                                          {item.ean}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  )}
+                                </td>
+                              );
+                            })}
+                            <td className="table-number">
+                              <strong>{total}</strong>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                  <p className={styles.stockMatrixNote}>
+                    Vul per maat de beginvoorraad in.{" "}
+                    {eanMode === "AUTO"
+                      ? "EAN-codes worden bij opslaan automatisch toegewezen."
+                      : eanMode === "NONE"
+                        ? "Varianten worden zonder EAN opgeslagen."
+                        : "Kies per maat een EAN-code."}
+                  </p>
+                </div>
+              );
+            })()}
           </article>
         </div>
 

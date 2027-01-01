@@ -55,6 +55,8 @@
   grid-template-columns:
     minmax(340px, 0.8fr) minmax(0, 1.2fr);
   gap: 18px;
+  /* Kaarten zo hoog als hun inhoud, niet uitgerekt tot de fotokaart. */
+  align-items: start;
   margin-bottom: 18px;
 }
 
@@ -698,33 +700,47 @@
 
 .variantMatrix td,
 .variantMatrix th {
-  vertical-align: top;
+  vertical-align: middle;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.matrixArticle {
+  color: #5f6b7a;
+  font-size: 13px;
+  white-space: nowrap;
 }
 
 .matrixSize {
+  width: 84px;
   text-align: center;
-  min-width: 76px;
 }
 
 .matrixCell {
   text-align: center;
+  line-height: 1.25;
 }
 
-.matrixCell strong {
+.matrixQty,
+.matrixQtyZero {
   display: block;
-  font-size: 15px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.matrixQty {
+  color: #1b2430;
+}
+
+.matrixQtyZero {
+  color: #87919e;
 }
 
 .matrixSub {
   display: block;
-  margin-top: 2px;
-  color: #87919e;
-  font-size: 11px;
+  color: #a0a9b5;
+  font-size: 10px;
   white-space: nowrap;
-}
-
-.matrixZero {
-  color: #c0392b;
 }
 
 .matrixMissing {
@@ -732,23 +748,17 @@
 }
 
 .matrixInactive {
-  opacity: 0.5;
-}
-
-.matrixCode {
-  margin-right: 6px;
-  color: #87919e;
-  font-weight: 400;
+  opacity: 0.45;
 }
 
 .matrixBarcodeAdd,
 .matrixBarcodeOk {
-  margin-top: 4px;
+  margin-top: 2px;
   border: 0;
   background: none;
   padding: 0;
   font: inherit;
-  font-size: 11px;
+  font-size: 10px;
   cursor: pointer;
 }
 

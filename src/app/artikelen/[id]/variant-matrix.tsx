@@ -51,6 +51,7 @@ export function VariantMatrix({
       <table className={`data-table ${styles.variantMatrix}`}>
         <thead>
           <tr>
+            <th>Artikel</th>
             <th>Kleur</th>
             {sizes.map((size) => (
               <th key={size} className={styles.matrixSize}>
@@ -76,8 +77,8 @@ export function VariantMatrix({
             const totalPhysical = active.reduce((sum, variant) => sum + variant.physicalStock, 0);
             return (
               <tr key={color} className={colorInactive ? styles.inactiveVariant : undefined}>
+                <td className={styles.matrixArticle}>{code ? `${product.code}-${code}` : product.code}</td>
                 <td className="table-primary">
-                  {code ? <span className={styles.matrixCode}>{code}</span> : null}
                   {color}
                   {colorInactive && <div className={styles.inactiveLabel}>Uitgezet · staat nog op orders</div>}
                 </td>
@@ -99,28 +100,27 @@ export function VariantMatrix({
                       className={`${styles.matrixCell} ${inactive ? styles.matrixInactive : ""}`}
                       title={`${variant.sku} · fysiek ${variant.physicalStock} · gereserveerd ${variant.reservedStock}`}
                     >
-                      <strong className={available <= 0 ? styles.matrixZero : available <= 5 ? "stock-warning" : undefined}>
-                        {available}
-                      </strong>
+                      <span className={available > 0 ? styles.matrixQty : styles.matrixQtyZero}>{available}</span>
                       <span className={styles.matrixSub}>
-                        {variant.physicalStock} / {variant.reservedStock}
+                        fys {variant.physicalStock} · res {variant.reservedStock}
                       </span>
                       {!inactive && (
                         <button
                           type="button"
                           className={barcode ? styles.matrixBarcodeOk : styles.matrixBarcodeAdd}
                           onClick={() => onBarcode(variant.id)}
+                          title={barcode ? "Barcode bekijken" : "Barcode toevoegen"}
                           aria-label={`${barcode ? "Barcode bekijken" : "Barcode toevoegen"} voor ${variant.sku}`}
                         >
-                          {barcode ? "✓ barcode" : "+ barcode"}
+                          {barcode ? "EAN ✓" : "+ EAN"}
                         </button>
                       )}
                     </td>
                   );
                 })}
                 <td className="table-number">
-                  <strong>{totalAvailable}</strong>
-                  <span className={styles.matrixSub}>fysiek {totalPhysical}</span>
+                  <span className={styles.matrixQty}>{totalAvailable}</span>
+                  <span className={styles.matrixSub}>fys {totalPhysical}</span>
                 </td>
                 <td className="table-number">{colorInactive ? "—" : priceRange(active, (v) => v.totalCost)}</td>
                 <td className="table-number">{colorInactive ? "—" : priceRange(active, (v) => v.wholesalePrice)}</td>
@@ -131,8 +131,8 @@ export function VariantMatrix({
         </tbody>
       </table>
       <p className={styles.matrixLegend}>
-        Per maat: beschikbaar (groot), daaronder fysiek / gereserveerd. Kies &ldquo;Per SKU&rdquo; voor SKU&apos;s en
-        verpakking.
+        Per maat: beschikbaar, daaronder fysiek (fys) en gereserveerd (res). Kies &ldquo;Per SKU&rdquo; voor SKU&apos;s
+        en verpakking.
       </p>
     </div>
   );
