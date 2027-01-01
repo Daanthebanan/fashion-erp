@@ -87,7 +87,7 @@ export default async function PortalLoginPage({
     >
       <section className={styles.loginCard}>
         {branding?.logo ? (
-          <img className={styles.loginLogo} src={branding.logo} alt={branding.name} />
+          <img className={styles.loginLogo} src={`/api/portal/logo/${branding.slug}`} alt={branding.name} />
         ) : (
           <img className={styles.loginLogo} src="/stitch-logo.png" alt="STiTch" />
         )}

@@ -89,7 +89,7 @@ export async function loadBranding(organizationId: string | null): Promise<Brand
     name:
       text(portal?.display_name) || text(company.tradeName) || text(company.name) || fallback.name,
     slug: portal?.enabled ? text(portal?.slug) : "",
-    hasLogo: text(company.logoDataUrl).startsWith("data:image/"),
+    hasLogo: text(company.portalLogoDataUrl || company.logoDataUrl).startsWith("data:image/"),
     replyTo: text(company.emailReplyTo) || text(company.email),
     fromName: text(company.emailFromName),
     fromAddress: text(company.emailFromAddress).includes("@") ? text(company.emailFromAddress) : "",
