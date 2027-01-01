@@ -35,6 +35,7 @@ import {
 } from "@/lib/ean-center";
 import {
   deriveCategoryFromProductType,
+  getBrands,
   getCategories,
   getCollections,
   getColors,
@@ -44,7 +45,7 @@ import {
 import { fetchSuppliers, type Supplier } from "@/lib/suppliers";
 import {
   validateImportMasterData,
-  formatMasterDataErrors,
+  formatArticleMasterDataErrors,
 } from "@/lib/import-validation";
 import styles from "./article-form.module.css";
 
@@ -117,8 +118,13 @@ export function ArticleForm({
     );
 
   const [brand, setBrand] = useState(
-    initialProduct?.brand ?? "Demo Fashion",
+    initialProduct?.brand.trim() ?? "",
   );
+  // null zolang de merken nog niet geladen zijn, zodat een bekend merk niet
+  // even als onbekend verschijnt.
+  const [brandOptions, setBrandOptions] = useState<
+    NamedMasterData[] | null
+  >(null);
   const [material, setMaterial] = useState(
     initialProduct?.material ?? "",
   );
@@ -203,6 +209,28 @@ export function ArticleForm({
         ).replace(".", ",")
       : "",
   );
+
+  function isSameBrand(item: NamedMasterData, value: string) {
+    const normalized = value.trim().toLowerCase();
+    return (
+      normalized !== "" &&
+      (item.name.trim().toLowerCase() === normalized ||
+        item.code.trim().toLowerCase() === normalized)
+    );
+  }
+
+  // Staat op het artikel "Ophea" en in Stamgegevens "OPHEA", dan is dat
+  // hetzelfde merk. De schrijfwijze van het artikel blijft staan: die gaat ook
+  // naar Shopify en mag niet ongemerkt veranderen door iets anders op te slaan.
+  const originalBrand = initialProduct?.brand.trim() ?? "";
+  function brandOptionValue(item: NamedMasterData) {
+    return isSameBrand(item, originalBrand) ? originalBrand : item.name;
+  }
+
+  const brandIsUnknown =
+    brandOptions !== null &&
+    brand !== "" &&
+    !brandOptions.some((item) => isSameBrand(item, brand));
 
   function parseNumber(value: string) {
     return Number(value.replace(",", ".")) || 0;
@@ -383,6 +411,12 @@ export function ArticleForm({
       ...activeColors,
     ]);
     setSizeOptions(activeSizes);
+
+    const activeBrands = getBrands().filter((item) => item.isActive);
+    setBrandOptions(activeBrands);
+    if (!initialProduct && activeBrands.length === 1) {
+      setBrand((current) => current || activeBrands[0].name);
+    }
 
     setCollection(
       (current) =>
@@ -610,7 +644,7 @@ export function ArticleForm({
 
     if (!masterDataValidation.valid) {
       setError(
-        formatMasterDataErrors(
+        formatArticleMasterDataErrors(
           masterDataValidation.missing,
         ).join("\n"),
       );
@@ -875,13 +909,37 @@ export function ArticleForm({
               <label className={styles.field}>
                 <span>Merk</span>
 
-                <input
-                  type="text"
+                <select
                   value={brand}
                   onChange={(event) =>
                     setBrand(event.target.value)
                   }
-                />
+                  aria-invalid={brandIsUnknown}
+                >
+                  {!brand && <option value="">Kies een merk</option>}
+                  {brand && !brandOptions && (
+                    <option value={brand}>{brand}</option>
+                  )}
+                  {brandIsUnknown && (
+                    <option value={brand}>
+                      {`${brand} (onbekend merk)`}
+                    </option>
+                  )}
+                  {(brandOptions ?? []).map((item) => (
+                    <option
+                      key={item.id}
+                      value={brandOptionValue(item)}
+                    >
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+                {brandIsUnknown && (
+                  <small className={styles.fieldWarning}>
+                    Dit merk staat niet in Stamgegevens, of is daar
+                    uitgezet. Kies een merk uit de lijst.
+                  </small>
+                )}
               </label>
 
               <label className={styles.field}>

@@ -23,7 +23,6 @@ export function NewArticleWizard() {
   const [step, setStep] = useState(0);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [brandId, setBrandId] = useState("");
   const [collectionId, setCollectionId] = useState("");
   const [productTypeId, setProductTypeId] = useState("");
   const [colors, setColors] = useState<string[]>([]);
@@ -31,6 +30,8 @@ export function NewArticleWizard() {
   const [error, setError] = useState("");
 
   const brands = useMemo(() => getBrands().filter((x) => x.isActive), []);
+  // Met maar één actief merk valt er niets te kiezen.
+  const [brandId, setBrandId] = useState(() => (brands.length === 1 ? brands[0].id : ""));
   const collections = useMemo(() => getCollections().filter((x) => x.status !== "Gearchiveerd"), []);
   const productTypes = useMemo(() => getProductTypes().filter((x) => x.isActive), []);
   const colorOptions = useMemo(() => getColors().filter((x) => x.isActive), []);

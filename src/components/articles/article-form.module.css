@@ -233,8 +233,14 @@
   text-align: center;
 }
 
+.field .fieldWarning {
+  color: var(--danger);
+  font-weight: 600;
+}
+
 .errorMessage {
   margin-top: 18px;
+  white-space: pre-line;
   border: 1px solid #f1bcbc;
   border-radius: 3px;
   background: var(--danger-light);

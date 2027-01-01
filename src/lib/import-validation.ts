@@ -174,3 +174,33 @@ export function formatMasterDataErrors(
 
   return lines;
 }
+
+/**
+ * Dezelfde controle, maar dan voor het artikelscherm: per ontbrekend gegeven
+ * één zin die zegt wat er mis is en wat je moet doen. Er is daar geen import,
+ * dus die tekst van formatMasterDataErrors past er niet.
+ */
+export function formatArticleMasterDataErrors(
+  missing: ReturnType<typeof validateImportMasterData>["missing"],
+) {
+  const messages: Record<keyof typeof missing, (value: string) => string> = {
+    brands: (value) =>
+      `Het merk "${value}" staat niet in Stamgegevens, of is daar uitgezet. Kies een merk uit de lijst.`,
+    collections: (value) =>
+      `De collectie "${value}" staat niet in Stamgegevens, of is daar uitgezet. Kies een collectie uit de lijst.`,
+    productTypes: (value) =>
+      `Het producttype "${value}" staat niet in Stamgegevens, of is daar uitgezet. Voeg het toe bij Instellingen → Stamgegevens en sla het artikel daarna opnieuw op.`,
+    categories: (value) =>
+      `De categorie "${value}" staat niet in Stamgegevens, of is daar uitgezet. Voeg hem toe bij Instellingen → Stamgegevens en sla het artikel daarna opnieuw op.`,
+    colors: (value) =>
+      `De kleur "${value}" staat niet in Stamgegevens, of is daar uitgezet. Kies een andere kleur, of voeg hem toe bij Instellingen → Stamgegevens.`,
+    sizes: (value) =>
+      `De maat "${value}" staat niet in Stamgegevens, of is daar uitgezet. Kies een andere maat, of voeg hem toe bij Instellingen → Stamgegevens.`,
+    suppliers: (value) =>
+      `De leverancier "${value}" bestaat niet. Kies een leverancier uit de lijst.`,
+  };
+
+  return (Object.keys(messages) as (keyof typeof missing)[]).flatMap((key) =>
+    missing[key].map(messages[key]),
+  );
+}
