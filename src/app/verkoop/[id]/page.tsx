@@ -258,7 +258,9 @@ export default function SalesOrderDetailPage() {
 
     if (
       !window.confirm(
-        "Weet je zeker dat je deze conceptorder wilt verwijderen?",
+        order.status === "Geannuleerd"
+          ? `Order ${order.orderNumber} definitief verwijderen? Hij verdwijnt ook uit de klantomgeving van de klant. Dit kan niet ongedaan worden gemaakt.`
+          : "Weet je zeker dat je deze conceptorder wilt verwijderen?",
       )
     ) {
       return;
@@ -554,6 +556,11 @@ export default function SalesOrderDetailPage() {
                 }
               >
                 {order.status === "Concept" ? "Verwijderen" : "Annuleren"}
+              </button>
+            )}
+            {!isAgent && order.status === "Geannuleerd" && totals.deliveredQuantity === 0 && (
+              <button type="button" className={exactButton.danger} onClick={handleDelete}>
+                Verwijderen
               </button>
             )}
           </>
