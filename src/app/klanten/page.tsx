@@ -457,6 +457,15 @@ export default function CustomersPage() {
 
         if (active) {
           setCustomers(result);
+
+          // Vanuit bijv. een verkooporder: /klanten?klant=<id> opent de klantkaart.
+          const requestedId = new URLSearchParams(window.location.search).get("klant");
+          const requested = requestedId
+            ? result.find((customer) => customer.id === requestedId)
+            : null;
+          if (requested) {
+            startEdit(requested);
+          }
         }
       } catch (caughtError) {
         if (active) {

@@ -15,6 +15,7 @@ import {
   DetailField,
   DetailHeader,
   DetailLines,
+  DetailLinkText,
   DetailNotice,
   DetailSection,
   DetailSections,
@@ -47,7 +48,50 @@ import {
   type SalesOrder,
 } from "@/lib/sales";
 import { useAccess } from "@/lib/access-client";
+import { getCustomers, type Customer } from "@/lib/customers";
 import styles from "./sales-order-detail.module.css";
+
+function text(value: unknown) {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+/**
+ * Adressen van de klant. Leveradres en factuuradres vallen terug op het
+ * algemene adres als ze niet apart zijn ingevuld.
+ */
+function customerAddresses(customer: Customer | null, fallbackCity: string) {
+  const crm = (customer?.crm ?? {}) as Record<string, unknown>;
+  const lines = (prefix: "" | "invoice" | "delivery") => {
+    const key = (name: string) =>
+      prefix ? `${prefix}${name[0].toUpperCase()}${name.slice(1)}` : name;
+    const street = text(crm[key("street")]);
+    const number = [text(crm[key("houseNumber")]), text(crm[key("houseNumberAddition")])]
+      .filter(Boolean)
+      .join("");
+    const postalCode = text(crm[key("postalCode")]);
+    const city = prefix ? text(crm[key("city")]) : text(customer?.city) || fallbackCity;
+    const country = prefix ? text(crm[key("country")]) : text(customer?.country);
+    return {
+      filled: Boolean(street || postalCode),
+      lines: [
+        [street, number].filter(Boolean).join(" "),
+        [postalCode, city].filter(Boolean).join(" "),
+        country && country !== "Nederland" ? country : "",
+      ].filter(Boolean),
+    };
+  };
+
+  const general = lines("");
+  const invoice = lines("invoice");
+  const delivery = lines("delivery");
+  const useDelivery = crm.useDifferentDeliveryAddress === true && delivery.filled;
+
+  return {
+    general: general.lines,
+    delivery: useDelivery ? delivery.lines : general.lines,
+    invoice: invoice.filled ? invoice.lines : general.lines,
+  };
+}
 
 export default function SalesOrderDetailPage() {
   const params = useParams<{ id: string }>();
@@ -63,12 +107,22 @@ export default function SalesOrderDetailPage() {
   const [decliningKey, setDecliningKey] =
     useState<string | null>(null);
   const [members, setMembers] = useState<OrganizationMember[]>([]);
+  const [customer, setCustomer] = useState<Customer | null>(null);
   const access = useAccess();
   const isAgent = Boolean(access?.isAgent);
 
   useEffect(() => {
     void loadMembers().then(setMembers);
   }, []);
+
+  // Klantkaart ophalen voor de adressen (algemeen, levering, factuur).
+  const customerId = order?.customerId;
+  useEffect(() => {
+    if (!customerId) return;
+    void getCustomers()
+      .then((all) => setCustomer(all.find((item) => item.id === customerId) ?? null))
+      .catch(() => setCustomer(null));
+  }, [customerId]);
 
   useEffect(() => {
     let active = true;
@@ -273,6 +327,8 @@ export default function SalesOrderDetailPage() {
       "De beschikbare voorraad is opnieuw over de order verdeeld.",
     );
   }
+
+  const addresses = customerAddresses(customer, order.city);
 
   const canEdit =
     ["Concept", "Bevestigd", "Gereserveerd"].includes(order.status) ||
@@ -571,13 +627,18 @@ export default function SalesOrderDetailPage() {
             <DetailField label="Besteld door">
               <DetailLines
                 lines={[
-                  <strong key="name">
-                    {order.customerNumber} · {order.customerName}
-                  </strong>,
+                  <DetailLinkText
+                    key="name"
+                    href={`/klanten?klant=${encodeURIComponent(order.customerId)}`}
+                  >
+                    <strong>
+                      {order.customerNumber} · {order.customerName}
+                    </strong>
+                  </DetailLinkText>,
+                  ...addresses.general,
                   order.contactPerson,
                   order.orderEmail || order.email,
                   order.orderCc && `cc: ${order.orderCc}`,
-                  order.city,
                 ]}
               />
             </DetailField>
@@ -587,7 +648,7 @@ export default function SalesOrderDetailPage() {
               <DetailLines
                 lines={[
                   <strong key="name">{order.customerName}</strong>,
-                  order.city,
+                  ...addresses.delivery,
                   order.deliveryEmail,
                   order.deliveryCc && `cc: ${order.deliveryCc}`,
                 ]}
@@ -599,6 +660,7 @@ export default function SalesOrderDetailPage() {
               <DetailLines
                 lines={[
                   <strong key="name">{order.customerName}</strong>,
+                  ...addresses.invoice,
                   order.invoiceEmail,
                   order.invoiceCc && `cc: ${order.invoiceCc}`,
                 ]}
