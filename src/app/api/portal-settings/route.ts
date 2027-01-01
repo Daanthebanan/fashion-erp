@@ -14,6 +14,8 @@ function toSettings(row: Record<string, unknown> | null, companyName: string) {
     shippingFreeFrom: Number(row?.shipping_free_from ?? 200),
     shippingCosts: Number(row?.shipping_costs ?? 7.95),
     backgroundFromShopify: row?.background_from_shopify === true,
+    // Leeg = melding naar het e-mailadres uit de Bedrijfsinstellingen.
+    orderNotificationEmail: String(row?.order_notification_email ?? ""),
   };
 }
 
@@ -78,11 +80,17 @@ export async function PUT(request: Request) {
     const freeFrom = Number(body.shippingFreeFrom);
     const costs = Number(body.shippingCosts);
 
+    const notifyEmail = String(body.orderNotificationEmail ?? "").trim();
+    if (notifyEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail)) {
+      throw new AccessError("Vul een geldig e-mailadres in voor de ordermeldingen.", 400);
+    }
+
     const { data, error } = await access.supabase
       .from("portal_settings")
       .upsert(
         {
           organization_id: access.organizationId,
+          order_notification_email: notifyEmail,
           enabled,
           slug: slug || null,
           display_name: String(body.displayName ?? "").trim(),

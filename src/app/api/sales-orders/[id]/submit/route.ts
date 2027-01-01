@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 import { AccessError, getAccess, requireAgency } from "@/lib/auth/access";
+import { sendAgentOrderConfirmation, validSignature } from "@/lib/portal/agent-order-mail";
+import { SALES_TERMS_TITLE } from "@/lib/legal/sales-terms";
+import { appOrigin } from "@/lib/portal/manage";
 
 export const dynamic = "force-dynamic";
 
@@ -9,10 +12,11 @@ export const dynamic = "force-dynamic";
  * klaargezet concept terugzetten (DELETE) zodat de agent verder kan.
  */
 export async function POST(
-  _: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  return update(params, true);
+  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  return update(params, true, body ?? {});
 }
 
 export async function DELETE(
@@ -22,7 +26,11 @@ export async function DELETE(
   return update(params, false);
 }
 
-async function update(params: Promise<{ id: string }>, submit: boolean) {
+async function update(
+  params: Promise<{ id: string }>,
+  submit: boolean,
+  body: Record<string, unknown> = {},
+) {
   try {
     const { id } = await params;
     const access = await getAccess();
@@ -51,10 +59,37 @@ async function update(params: Promise<{ id: string }>, submit: boolean) {
     // Een agent plaatst de order definitief: die staat dan meteen op
     // Bevestigd; Ophea hoeft niets meer te bevestigen.
     if (submit && access.isAgent) {
+      // Eerst laat de agent de klant tekenen en akkoord gaan met de voorwaarden.
+      const signed = validSignature(body);
+      if (!signed) {
+        throw new AccessError("Laat de klant tekenen en akkoord gaan met de verkoopvoorwaarden.", 400);
+      }
+      const signedAt = new Date().toISOString();
+      const { error: signError } = await access.supabase
+        .from("sales_orders")
+        .update({
+          profile: {
+            ...((order.profile ?? {}) as Record<string, unknown>),
+            signature: { name: signed.signerName, image: signed.signature, signedAt },
+            termsAcceptedAt: signedAt,
+            termsTitle: SALES_TERMS_TITLE,
+          },
+        })
+        .eq("organization_id", access.organizationId)
+        .eq("id", id);
+      if (signError) throw new AccessError(signError.message, 400);
+
       const { error: placeError } = await access.supabase.rpc("agent_place_sales_order", {
         p_order_id: id,
       });
       if (placeError) throw new AccessError(placeError.message, 400);
+      await sendAgentOrderConfirmation({
+        organizationId: access.organizationId,
+        orderId: id,
+        agentEmail: access.email,
+        agentName: access.fullName,
+        origin: await appOrigin(),
+      });
       return NextResponse.json({ ok: true, submitted: true });
     }
 

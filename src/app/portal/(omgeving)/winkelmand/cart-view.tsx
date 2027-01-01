@@ -7,6 +7,7 @@ import { clearCart, readCart, subscribeCart, writeCart, type CartLine } from "@/
 import { isAllowedDeliveryDate } from "@/lib/portal/delivery-date";
 import styles from "../../portal-app.module.css";
 import cart from "./cart.module.css";
+import { SignaturePad } from "@/components/signature/signature-pad";
 
 export type Suggestion = {
   productId: string;
@@ -23,6 +24,7 @@ type Texts = Record<
   | "deliveryDate" | "earliest" | "notes" | "place" | "placing" | "exclVat"
   | "errorEmpty" | "errorDate" | "errorNotEnough" | "errorUnavailable" | "errorGeneric"
   | "termsAccept" | "termsLink" | "errorTerms" | "marketingOptIn"
+  | "signature" | "signatureHint" | "signatureClear" | "signerName" | "errorSignature"
   | "completeOrder" | "completeOrderIntro" | "itemsInCart" | "pieces" | "amount"
   | "brand" | "season" | "colorCode" | "salesPrice" | "rrp",
   string
@@ -67,6 +69,8 @@ export function CartView({
   const [notes, setNotes] = useState("");
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [marketing, setMarketing] = useState(false);
+  const [signature, setSignature] = useState("");
+  const [signerName, setSignerName] = useState("");
   const [placing, setPlacing] = useState(false);
   const [error, setError] = useState("");
   const [problemIds, setProblemIds] = useState<string[]>([]);
@@ -167,6 +171,7 @@ export function CartView({
     setProblemIds([]);
     if (!lines?.length) return setError(texts.errorEmpty);
     if (!isAllowedDeliveryDate(deliveryDate)) return setError(texts.errorDate);
+    if (!signerName.trim() || !signature) return setError(texts.errorSignature);
     if (!termsAccepted) return setError(texts.errorTerms);
 
     setPlacing(true);
@@ -179,6 +184,8 @@ export function CartView({
         notes,
         termsAccepted,
         marketingOptIn: marketing,
+        signature,
+        signerName: signerName.trim(),
       }),
     }).catch(() => null);
     const body = (await response?.json().catch(() => null)) as
@@ -201,6 +208,7 @@ export function CartView({
     }
     if (body?.error === "deliveryDate") return setError(texts.errorDate);
     if (body?.error === "terms") return setError(texts.errorTerms);
+    if (body?.error === "signature") return setError(texts.errorSignature);
     if (body?.error === "empty") return setError(texts.errorEmpty);
     setError(texts.errorGeneric);
   }
@@ -386,6 +394,24 @@ export function CartView({
             value={notes}
             maxLength={1000}
             onChange={(event) => setNotes(event.target.value)}
+          />
+
+          <label className={cart.fieldLabel} htmlFor="order-signer">
+            {texts.signerName}
+          </label>
+          <input
+            id="order-signer"
+            className={cart.field}
+            value={signerName}
+            maxLength={120}
+            autoComplete="name"
+            onChange={(event) => setSignerName(event.target.value)}
+          />
+          <span className={cart.fieldLabel}>{texts.signature}</span>
+          <SignaturePad
+            onChange={setSignature}
+            clearLabel={texts.signatureClear}
+            hint={texts.signatureHint}
           />
 
           <label className={cart.checkRow}>

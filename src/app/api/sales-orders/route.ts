@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { sendAgentOrderConfirmation, validSignature } from "@/lib/portal/agent-order-mail";
+import { SALES_TERMS_TITLE } from "@/lib/legal/sales-terms";
+import { appOrigin } from "@/lib/portal/manage";
 import { createClient } from "@/lib/supabase/server";
 import { AccessError, getAccess, requireAgency } from "@/lib/auth/access";
 
@@ -111,6 +114,19 @@ export async function POST(request: Request) {
     const customerId = await resolveCustomerId(supabase, organizationId, String(input.customerId));
     // De order wordt als concept aangemaakt en na de regels direct geplaatst.
     if (isAgent) input.status = "Concept";
+    // Een agent laat de klant eerst tekenen en akkoord gaan met de voorwaarden.
+    let signed: { signerName: string; signature: string } | null = null;
+    if (isAgent) {
+      signed = validSignature(input);
+      if (!signed) throw new ApiError("Laat de klant tekenen en akkoord gaan met de verkoopvoorwaarden.", 400);
+      const signedAt = new Date().toISOString();
+      input.signature = { name: signed.signerName, image: signed.signature, signedAt };
+      input.termsAcceptedAt = signedAt;
+      input.termsTitle = SALES_TERMS_TITLE;
+      delete input.signerName;
+      delete input.signatureImage;
+      delete input.termsAccepted;
+    }
     // De order hoort bij het agentschap van de agent, of bij het agentschap
     // van de klant als de binnendienst de order invoert.
     let orderAgencyId: string | null = isAgent ? agencyId : null;
@@ -146,6 +162,15 @@ export async function POST(request: Request) {
     if (isAgent) {
       const { error: submitError } = await supabase.rpc("agent_place_sales_order", { p_order_id: order.id });
       if (submitError) throw new ApiError(submitError.message);
+      // Bevestiging met handtekening aan klant, bedrijf (cc) en agent (cc).
+      const access = await getAccess();
+      await sendAgentOrderConfirmation({
+        organizationId,
+        orderId: String(order.id),
+        agentEmail: access.email,
+        agentName: access.fullName,
+        origin: await appOrigin(),
+      });
     }
     const { data: complete, error: completeError } = await supabase.from("sales_orders").select("*, sales_order_lines(*)").eq("id", order.id).single();
     if (completeError) throw new ApiError(completeError.message);

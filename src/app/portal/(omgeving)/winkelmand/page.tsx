@@ -72,6 +72,11 @@ export default async function PortalCartPage() {
         texts={{
           empty: t("cartEmpty"),
           termsAccept: t("termsAccept"),
+          signature: t("signature"),
+          signatureHint: t("signatureHint"),
+          signatureClear: t("signatureClear"),
+          signerName: t("signerName"),
+          errorSignature: t("errorSignature"),
           termsLink: t("termsLink"),
           errorTerms: t("errorTerms"),
           marketingOptIn: t("marketingOptIn"),

@@ -1,5 +1,5 @@
 import { getAdminClient } from "@/lib/supabase/admin";
-import { publicOrigin } from "@/lib/portal/account-mail";
+import { publicOrigin, signatureAttachment, SIGNATURE_CID } from "@/lib/portal/account-mail";
 
 /**
  * Mail aan het bedrijf (Ophea, Dooruiter, …) zodra een klant in de
@@ -44,9 +44,25 @@ export type NewOrderMail = {
   total: number;
   shippingCosts: number;
   notes: string;
+  signedBy?: string;
+  /** PNG data-URL van de handtekening. */
+  signature?: string;
   /** Per artikel en kleur: maten met aantallen. */
   lines?: { code: string; name: string; color: string; sizes: string; pieces: number; amount: number }[];
 };
+
+/** Adres voor ordermeldingen: eigen instelling (bijv. sales@…), anders het bedrijfsadres. */
+export async function orderNotificationAddress(organizationId: string) {
+  const admin = getAdminClient();
+  const [{ data: settings }, { data: portalSettings }] = await Promise.all([
+    admin.from("company_settings").select("settings").eq("organization_id", organizationId).maybeSingle(),
+    admin.from("portal_settings").select("order_notification_email").eq("organization_id", organizationId).maybeSingle(),
+  ]);
+  const company = (((settings?.settings ?? {}) as Record<string, unknown>).company ?? {}) as Record<string, unknown>;
+  const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+  const own = text(portalSettings?.order_notification_email);
+  return { to: own.includes("@") ? own : text(company.email), bcc: text(company.emailBcc) };
+}
 
 export async function sendNewOrderNotification(options: NewOrderMail & {
   organizationId: string;
@@ -66,7 +82,15 @@ export async function sendNewOrderNotification(options: NewOrderMail & {
     unknown
   >;
   const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
-  const to = text(company.email);
+  const { data: portalSettings } = await admin
+    .from("portal_settings")
+    .select("order_notification_email")
+    .eq("organization_id", options.organizationId)
+    .maybeSingle();
+  // Eigen adres voor ordermeldingen (bijv. sales@…), anders het bedrijfsadres.
+  const to = text(portalSettings?.order_notification_email).includes("@")
+    ? text(portalSettings?.order_notification_email)
+    : text(company.email);
   if (!to.includes("@")) return { sent: false, reason: "no_recipient" };
   const bcc = text(company.emailBcc);
   const { subject, html, text: plain } = renderNewOrderMail(options, options.origin);
@@ -81,6 +105,7 @@ export async function sendNewOrderNotification(options: NewOrderMail & {
       subject,
       html,
       text: plain,
+      attachments: signatureAttachment(options.signature),
     }),
   });
   return response.ok ? { sent: true } : { sent: false, reason: `resend_${response.status}` };
@@ -94,6 +119,7 @@ export function renderNewOrderMail(options: NewOrderMail, origin: string) {
     ["Gewenste leverdatum", longDate(options.deliveryDate)],
   ];
   if (options.notes) facts.push(["Opmerking klant", options.notes]);
+  if (options.signedBy) facts.push(["Ondertekend door", options.signedBy]);
   const vat = options.total - options.subtotal - options.shippingCosts;
   const totals: [string, string][] = [
     ["Subtotaal", euro(options.subtotal)],
@@ -134,7 +160,9 @@ ${facts
       `<tr><td style="${cell}padding:4px 0;color:#87919e;width:42%;vertical-align:top;">${escapeHtml(label)}</td><td style="${cell}padding:4px 0;color:#1b2430;">${escapeHtml(value).replace(/\n/g, "<br>")}</td></tr>`,
   )
   .join("")}
-</table></td></tr>
+</table>
+${options.signature ? `<img src="${SIGNATURE_CID}" alt="Handtekening" width="220" style="display:block;margin-top:10px;width:220px;max-width:100%;height:auto;border:1px solid #e3e8ee;border-radius:6px;">` : ""}
+</td></tr>
 <tr><td style="height:22px;"></td></tr>
 ${
   lines.length

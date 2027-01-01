@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { AgentSignDialog } from "@/components/sales-orders/agent-sign-dialog";
 import {
   useEffect,
   useMemo,
@@ -42,6 +43,7 @@ import {
   getSalesOrderTotals,
   markSalesOrderReady,
   setSalesOrderSubmitted,
+  signSalesOrder,
   loadMembers,
   describeCreator,
   type OrganizationMember,
@@ -59,6 +61,9 @@ export default function SalesOrderDetailPage() {
   const [loaded, setLoaded] =
     useState(false);
   const [error, setError] = useState("");
+  // Agent: klant laten tekenen voordat de order (opnieuw) wordt geplaatst.
+  const [signOpen, setSignOpen] = useState(false);
+  const [signing, setSigning] = useState(false);
   const [notification, setNotification] =
     useState("");
   const [decliningKey, setDecliningKey] =
@@ -384,8 +389,35 @@ export default function SalesOrderDetailPage() {
           ? "danger"
           : "neutral";
 
+  const signDialog =
+    signOpen && order ? (
+      <AgentSignDialog
+        customerName={order.customerName}
+        defaultSigner={order.contactPerson}
+        busy={signing}
+        confirmLabel={isAgent ? "Tekenen en order plaatsen" : "Tekenen en bevestiging versturen"}
+        intro={
+          isAgent
+            ? undefined
+            : `Laat ${order.customerName || "de klant"} hieronder tekenen. Daarna krijgen de klant en jullie dezelfde bevestiging met handtekening per mail.`
+        }
+        onCancel={() => setSignOpen(false)}
+        onConfirm={(signed) => {
+          setSigning(true);
+          void execute(
+            () => (isAgent ? setSalesOrderSubmitted(order.id, true, signed) : signSalesOrder(order.id, signed)),
+            isAgent ? "De order is ondertekend, geplaatst en bevestigd." : "De order is ondertekend en de bevestiging is verstuurd.",
+          ).finally(() => {
+            setSigning(false);
+            setSignOpen(false);
+          });
+        }}
+      />
+    ) : null;
+
   return (
     <div>
+      {signDialog}
       <DetailHeader
         breadcrumb={[
           { label: "Overzicht", href: "/" },
@@ -410,12 +442,7 @@ export default function SalesOrderDetailPage() {
                   <button
                     className={exactButton.primary}
                     type="button"
-                    onClick={() =>
-                      void execute(
-                        () => setSalesOrderSubmitted(order.id, true),
-                        "De order is geplaatst en bevestigd.",
-                      )
-                    }
+                    onClick={() => setSignOpen(true)}
                   >
                     Order opnieuw plaatsen
                   </button>
@@ -467,6 +494,12 @@ export default function SalesOrderDetailPage() {
               >
                 Bewerken
               </Link>
+            )}
+
+            {!order.signature?.image && order.status !== "Geannuleerd" && (
+              <button className={exactButton.outline} type="button" onClick={() => setSignOpen(true)}>
+                Laten tekenen
+              </button>
             )}
 
             <DocumentActionButtons
@@ -886,6 +919,28 @@ export default function SalesOrderDetailPage() {
         ]}
       />
 
+      {order.signature?.image && (
+        <section style={{ margin: "20px 0 0", padding: 16, border: "1px solid #e3e8ee", borderRadius: 8, background: "#fff" }}>
+          <h2 style={{ margin: "0 0 10px", fontSize: 15 }}>Ondertekend</h2>
+          <div style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={order.signature.image}
+              alt={`Handtekening van ${order.signature.name ?? "de klant"}`}
+              width={220}
+              height={64}
+              style={{ width: 220, height: "auto", border: "1px solid #e3e8ee", borderRadius: 6, background: "#fff" }}
+            />
+            <span>
+              {order.signature.name}
+              {order.signature.signedAt
+                ? ` · ${new Intl.DateTimeFormat("nl-NL", { dateStyle: "medium", timeStyle: "short" }).format(new Date(order.signature.signedAt))}`
+                : ""}
+              {order.termsAcceptedAt ? " · akkoord met de verkoopvoorwaarden" : ""}
+            </span>
+          </div>
+        </section>
+      )}
       {order.notes && (
         <NotesBox title="Interne notitie">{order.notes}</NotesBox>
       )}
