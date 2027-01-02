@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { AccessError, getAccess, requireAdmin } from "@/lib/auth/access";
+import { hasFixedRights, resolveRights, rightAreas, rightLevels, roleRights, type RightLevel } from "@/lib/auth/rights";
+import type { OrganizationRole } from "@/lib/auth/roles";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +23,14 @@ export async function GET() {
 
     if (error) throw new AccessError(error.message, 500);
 
+    const { data: rows } = await access.supabase
+      .from("organization_members")
+      .select("*")
+      .eq("organization_id", access.organizationId);
+    const permissions = new Map(
+      ((rows ?? []) as Record<string, unknown>[]).map((row) => [String(row.user_id), row.permissions]),
+    );
+
     return NextResponse.json(
       ((data ?? []) as Record<string, unknown>[]).map((row) => ({
         userId: String(row.user_id ?? ""),
@@ -30,6 +40,7 @@ export async function GET() {
         active: Boolean(row.active),
         agencyId: row.agency_id ? String(row.agency_id) : null,
         agencyName: String(row.agency_name ?? ""),
+        rights: resolveRights(String(row.role ?? ""), permissions.get(String(row.user_id ?? ""))),
       })),
     );
   } catch (error) {
@@ -55,6 +66,51 @@ export async function POST(request: Request) {
     if (error) throw new AccessError(error.message, 400);
 
     return NextResponse.json({ userId: data });
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+
+/** De rechten per onderdeel van een gebruiker opslaan. Alleen eigenaar/admin. */
+export async function PATCH(request: Request) {
+  try {
+    const access = await getAccess();
+    requireAdmin(access);
+    const body = (await request.json()) as { userId?: unknown; rights?: Record<string, unknown> };
+    const userId = String(body.userId ?? "");
+
+    const { data: member, error: memberError } = await access.supabase
+      .from("organization_members")
+      .select("role")
+      .eq("organization_id", access.organizationId)
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (memberError) throw new AccessError(memberError.message, 500);
+    if (!member) throw new AccessError("Gebruiker niet gevonden.", 404);
+
+    const role = String(member.role) as OrganizationRole;
+    if (hasFixedRights(role)) {
+      throw new AccessError("De rechten van deze rol liggen vast. Kies eerst een andere rol.", 400);
+    }
+
+    // Alleen de afwijkingen van de rol bewaren.
+    const permissions: Record<string, RightLevel> = {};
+    for (const area of rightAreas) {
+      const level = body.rights?.[area] as RightLevel;
+      if (!rightLevels.includes(level)) throw new AccessError("Kies voor elk onderdeel een recht.", 400);
+      if (level !== roleRights[role][area]) permissions[area] = level;
+    }
+
+    const { data: updated, error } = await access.supabase
+      .from("organization_members")
+      .update({ permissions: Object.keys(permissions).length ? permissions : null })
+      .eq("organization_id", access.organizationId)
+      .eq("user_id", userId)
+      .select("user_id");
+    if (error) throw new AccessError(error.message, 400);
+    if (!updated?.length) throw new AccessError("De rechten zijn niet opgeslagen.", 403);
+
+    return NextResponse.json({ ok: true });
   } catch (error) {
     return errorResponse(error);
   }

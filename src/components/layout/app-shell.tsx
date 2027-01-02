@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Topbar } from "@/components/layout/topbar";
 import { NewVersionNotice } from "@/components/layout/new-version-notice";
+import { RightsNotice } from "@/components/layout/rights-notice";
 import { BusinessDataBootstrap } from "@/components/cloud/business-data-bootstrap";
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -31,7 +32,10 @@ export function AppShell({ children }: { children: ReactNode }) {
       <Sidebar />
       <div className="app-main">
         <Topbar />
-        <main className="app-content">{children}</main>
+        <main className="app-content">
+          <RightsNotice />
+          {children}
+        </main>
       </div>
       </div>
       <NewVersionNotice />

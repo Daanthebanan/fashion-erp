@@ -13,8 +13,7 @@ export function validSignature(input: Row) {
   const ok =
     Boolean(signerName) &&
     SIGNATURE_PATTERN.test(signature) &&
-    signature.length <= 300_000 &&
-    input.termsAccepted === true;
+    signature.length <= 300_000;
   return ok ? { signerName, signature } : null;
 }
 

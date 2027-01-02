@@ -58,8 +58,6 @@ export async function POST(request: Request) {
   if (!quantities.size) return fail(400, "empty");
   if (quantities.size > 500) return fail(400, "tooMany");
   if (!isAllowedDeliveryDate(deliveryDate)) return fail(400, "deliveryDate");
-  // Zonder akkoord op de algemene verkoopvoorwaarden geen order.
-  if (body?.termsAccepted !== true) return fail(400, "terms");
   const marketingOptIn = body?.marketingOptIn === true;
   // Digitale handtekening: naam + getekende handtekening (PNG), verplicht.
   const signerName = String(body?.signerName ?? "").trim().slice(0, 120);
@@ -72,8 +70,8 @@ export async function POST(request: Request) {
     return fail(400, "signature");
   }
 
-  const terms = await acceptSalesTerms(getAdminClient(), organizationId, body?.termsVersionId);
-  if (!terms.ok) return fail(terms.reason === "changed" ? 409 : 400, terms.reason === "changed" ? "termsChanged" : "termsMissing");
+  const terms = await acceptSalesTerms(getAdminClient(), organizationId, body);
+  if (!terms.ok) return fail(terms.reason === "changed" ? 409 : 400, terms.reason === "changed" ? "termsChanged" : "terms");
 
   const profile = await loadPortalProfile(portal);
   const catalog = await loadPortalCatalog(portal, profile);
@@ -245,7 +243,6 @@ export async function POST(request: Request) {
     updatedAt: now,
     source: "klantomgeving",
     placedBy,
-    termsAcceptedAt: now,
     signature: { name: signerName, image: signature, signedAt: now },
     ...terms.profile,
     shippingCosts,

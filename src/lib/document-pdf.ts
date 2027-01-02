@@ -3430,16 +3430,16 @@ export async function createBusinessDocumentPdf(
   );
   const settings = getCompanySettings();
 
-  // Een ondertekende order toont de versie waar de klant mee akkoord ging,
-  // een andere order de geldende voorwaarden van dit bedrijf.
+  // Een ondertekende order toont de versie waar de klant mee akkoord ging (of
+  // niets, als het merk toen geen voorwaarden had). Een andere order toont de
+  // geldende voorwaarden van dit bedrijf.
+  const acceptedVersionId = String(
+    (getSalesOrderById(referenceId) as Record<string, unknown> | null)?.termsVersionId ?? "",
+  );
   const terms =
-    documentType === "SALES_ORDER_CONFIRMATION"
-      ? await fetchSalesTerms(
-          String(
-            (getSalesOrderById(referenceId) as Record<string, unknown> | undefined)
-              ?.termsVersionId ?? "",
-          ),
-        )
+    documentType === "SALES_ORDER_CONFIRMATION" &&
+    (acceptedVersionId || !definition.signature)
+      ? await fetchSalesTerms(acceptedVersionId)
       : null;
 
   await attachCurrentCustomerData(

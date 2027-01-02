@@ -332,7 +332,8 @@ export async function loadCompanySettings(): Promise<CompanySettings> {
       },
     );
 
-  if (insertError) {
+  // Wie de instellingen niet mag wijzigen, werkt gewoon met de standaard.
+  if (insertError && insertError.code !== "42501") {
     throw insertError;
   }
 

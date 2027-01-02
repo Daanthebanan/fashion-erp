@@ -1,0 +1,13 @@
+.notice {
+  margin-bottom: 14px;
+  border-radius: 4px;
+  background: var(--info-light);
+  padding: 10px 14px;
+  color: var(--info);
+  font-size: 13px;
+}
+
+.refused {
+  background: var(--danger-light);
+  color: var(--danger);
+}

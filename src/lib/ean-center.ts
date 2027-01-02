@@ -110,7 +110,7 @@ export function getEanPool() {
   const synced = syncAssignments(stored);
 
   if (JSON.stringify(stored) !== JSON.stringify(synced)) {
-    saveEanPool(synced);
+    setSharedStateValue(storageKey, synced, { automatic: true });
   }
 
   return synced;

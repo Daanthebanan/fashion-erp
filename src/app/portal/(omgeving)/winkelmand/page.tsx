@@ -86,7 +86,6 @@ export default async function PortalCartPage() {
           termsLink: t("termsLink"),
           errorTerms: t("errorTerms"),
           errorTermsChanged: t("errorTermsChanged"),
-          errorTermsMissing: t("errorTermsMissing"),
           marketingOptIn: t("marketingOptIn"),
           continueShopping: t("continueShopping"),
           remove: t("remove"),

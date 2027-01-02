@@ -118,12 +118,13 @@ export async function POST(request: Request) {
     let signed: { signerName: string; signature: string } | null = null;
     if (isAgent) {
       signed = validSignature(input);
-      if (!signed) throw new ApiError("Laat de klant tekenen en akkoord gaan met de verkoopvoorwaarden.", 400);
-      const terms = await acceptSalesTerms(supabase, organizationId, input.termsVersionId);
+      if (!signed) throw new ApiError("Vul de naam in en laat de klant tekenen.", 400);
+      const terms = await acceptSalesTerms(supabase, organizationId, input);
       if (!terms.ok) throw new ApiError(terms.message, terms.reason === "changed" ? 409 : 400);
       const signedAt = new Date().toISOString();
       input.signature = { name: signed.signerName, image: signed.signature, signedAt };
-      input.termsAcceptedAt = signedAt;
+      delete input.termsAcceptedAt;
+      delete input.termsVersionId;
       Object.assign(input, terms.profile);
       delete input.signerName;
       delete input.signatureImage;

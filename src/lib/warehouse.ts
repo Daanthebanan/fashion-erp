@@ -187,8 +187,8 @@ function read<T>(key: string): T[] {
   return getSharedStateValue<T[]>(key, []);
 }
 
-function save<T>(key: string, items: T[]) {
-  setSharedStateValue(key, items);
+function save<T>(key: string, items: T[], automatic = false) {
+  setSharedStateValue(key, items, { automatic });
 }
 
 function defaultLocations(): WarehouseLocation[] {
@@ -288,7 +288,7 @@ export function getWarehouseLocations() {
   }
 
   const defaults = defaultLocations();
-  save(locationsKey, defaults);
+  save(locationsKey, defaults, true);
   return defaults;
 }
 
@@ -464,7 +464,7 @@ export function initializeWarehouseStock() {
       })),
   );
 
-  savePositions(initial);
+  save(positionsKey, initial, true);
   return initial;
 }
 
@@ -737,7 +737,7 @@ export function syncPutAwayTasks() {
     save(putAwayKey, [
       ...existing,
       ...newTasks,
-    ]);
+    ], true);
   }
 
   return [...existing, ...newTasks];
@@ -949,7 +949,7 @@ export function syncPickLists() {
     });
 
   if (newLists.length > 0) {
-    save(pickListsKey, allLists);
+    save(pickListsKey, allLists, true);
   }
 
   return allLists;

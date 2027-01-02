@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { PageHeader } from "@/components/ui/page-header";
 import {
   organizationRoles,
@@ -10,6 +10,8 @@ import {
 } from "@/lib/auth/roles";
 import { loadMembers, type OrganizationMember } from "@/lib/sales";
 import { useAccess } from "@/lib/access-client";
+import { RightsEditor } from "@/components/members/rights-editor";
+import { hasFixedRights, rightAreas, roleRights, type Rights } from "@/lib/auth/rights";
 import styles from "./users.module.css";
 
 type Agency = {
@@ -48,6 +50,11 @@ async function send(url: string, method: string, body: unknown) {
   return data;
 }
 
+function hasCustomRights(member: { role: string; rights: Rights }) {
+  const base = roleRights[member.role as OrganizationRole];
+  return rightAreas.some((area) => member.rights[area] !== base?.[area]);
+}
+
 export default function UsersPage() {
   const access = useAccess();
   const [members, setMembers] = useState<OrganizationMember[]>([]);
@@ -57,6 +64,9 @@ export default function UsersPage() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [showPersonForm, setShowPersonForm] = useState(false);
+  const [showAgencyForm, setShowAgencyForm] = useState(false);
+  const [openRights, setOpenRights] = useState("");
 
   async function reload() {
     const [memberList, agencyResponse] = await Promise.all([
@@ -104,6 +114,13 @@ export default function UsersPage() {
   const isAdmin = Boolean(access?.isAdmin);
   const activeAgencies = agencies.filter((item) => item.active);
 
+  function closeAgencyForm() {
+    setAgency(emptyAgency);
+    setShowAgencyForm(false);
+  }
+
+  const agencyFormOpen = showAgencyForm || Boolean(agency.id);
+
   return (
     <div>
       <PageHeader
@@ -128,15 +145,139 @@ export default function UsersPage() {
               Iedere persoon logt in met een eigen account, zodat bij elke order zichtbaar is wie hem plaatste.
             </p>
           </div>
+          {isAdmin && !showPersonForm && (
+            <button className={`button button-primary ${styles.headerButton}`} type="button" onClick={() => setShowPersonForm(true)}>
+              Persoon toevoegen
+            </button>
+          )}
         </div>
 
+        {isAdmin && showPersonForm && (
+          <form
+            className={styles.panel}
+            onSubmit={(event) => {
+              event.preventDefault();
+              void run(
+                () => send("/api/members/invite", "POST", person),
+                `Uitnodiging verstuurd naar ${person.email}.`,
+              ).then(() => setPerson(emptyPerson));
+            }}
+          >
+            <div className={styles.panelTitle}>Persoon toevoegen</div>
+            <div className={styles.fields}>
+              <label className={styles.field}>
+                <span>Naam</span>
+                <input
+                  className={styles.input}
+                  placeholder="Voor- en achternaam"
+                  value={person.fullName}
+                  onChange={(event) => setPerson({ ...person, fullName: event.target.value })}
+                />
+              </label>
+              <label className={styles.field}>
+                <span>E-mailadres</span>
+                <input
+                  className={styles.input}
+                  type="email"
+                  required
+                  placeholder="naam@bedrijf.nl"
+                  value={person.email}
+                  onChange={(event) => setPerson({ ...person, email: event.target.value })}
+                />
+              </label>
+              <label className={styles.field}>
+                <span>Rol</span>
+                <select
+                  className={styles.input}
+                  value={person.role}
+                  onChange={(event) =>
+                    setPerson({
+                      ...person,
+                      role: event.target.value as OrganizationRole,
+                      agencyId: event.target.value === "agent" ? person.agencyId || activeAgencies[0]?.id || "" : "",
+                    })
+                  }
+                >
+                  {organizationRoles
+                    .filter((role) => role !== "owner")
+                    .map((role) => (
+                      <option key={role} value={role}>
+                        {roleLabels[role]}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              {person.role === "agent" && (
+                <label className={styles.field}>
+                  <span>Agentschap</span>
+                  <select
+                    className={styles.input}
+                    required
+                    value={person.agencyId}
+                    onChange={(event) => setPerson({ ...person, agencyId: event.target.value })}
+                  >
+                    <option value="">Kies agentschap</option>
+                    {activeAgencies.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+            <p className={styles.hint}>
+              <b>{roleLabels[person.role]}</b>: {roleDescriptions[person.role]}
+            </p>
+            <div className={styles.panelActions}>
+              <button
+                className="button button-secondary"
+                type="button"
+                onClick={() => {
+                  setPerson(emptyPerson);
+                  setShowPersonForm(false);
+                }}
+              >
+                Annuleren
+              </button>
+              <button
+                className="button button-secondary"
+                type="button"
+                disabled={busy || !person.email}
+                title="Voor iemand die al een account heeft"
+                onClick={() =>
+                  void run(
+                    () => send("/api/members", "POST", person),
+                    `${person.email} is gekoppeld.`,
+                  ).then(() => setPerson(emptyPerson))
+                }
+              >
+                Bestaand account koppelen
+              </button>
+              <button className="button button-primary" type="submit" disabled={busy}>
+                Uitnodigen
+              </button>
+            </div>
+          </form>
+        )}
+
         <div className="table-wrapper">
-          <table className="data-table">
+          <table className={`data-table ${styles.table}`}>
+            <colgroup>
+              <col style={{ width: "20%" }} />
+              <col style={{ width: "22%" }} />
+              <col style={{ width: "150px" }} />
+              <col style={{ width: "120px" }} />
+              <col style={{ width: "150px" }} />
+              <col style={{ width: "110px" }} />
+              <col style={{ width: "100px" }} />
+            </colgroup>
             <thead>
               <tr>
                 <th>Naam</th>
                 <th>E-mail</th>
                 <th>Rol</th>
+                <th>Rechten</th>
                 <th>Agentschap</th>
                 <th>Status</th>
                 <th />
@@ -144,12 +285,14 @@ export default function UsersPage() {
             </thead>
             <tbody>
               {members.map((member) => (
-                <tr key={member.userId}>
+                <Fragment key={member.userId}>
+                <tr className={openRights === member.userId ? styles.openRow : undefined}>
                   <td>
                     <input
-                      className={styles.input}
+                      className={`${styles.input} ${styles.inlineInput}`}
                       defaultValue={member.fullName}
-                      placeholder="Naam"
+                      placeholder="Naam invullen"
+                      aria-label={`Naam van ${member.email}`}
                       disabled={!isAdmin || busy}
                       onBlur={(event) =>
                         event.target.value !== member.fullName &&
@@ -157,12 +300,13 @@ export default function UsersPage() {
                       }
                     />
                   </td>
-                  <td>{member.email}</td>
+                  <td className={styles.email}>{member.email}</td>
                   <td>
                     <select
-                      className={styles.input}
+                      className={`${styles.input} ${styles.cellSelect}`}
                       value={member.role}
-                      disabled={!isAdmin || busy || member.userId === access?.userId}
+                      aria-label={`Rol van ${member.fullName || member.email}`}
+                      disabled={!isAdmin || busy || member.userId === access?.userId || (member.role === "owner" && access?.role !== "owner")}
                       onChange={(event) => {
                         const role = event.target.value;
                         if (role === "agent" && !activeAgencies.length) {
@@ -176,17 +320,33 @@ export default function UsersPage() {
                       }}
                     >
                       {organizationRoles.map((role) => (
-                        <option key={role} value={role}>
+                        <option key={role} value={role} disabled={role === "owner" && access?.role !== "owner"}>
                           {roleLabels[role]}
                         </option>
                       ))}
                     </select>
                   </td>
                   <td>
+                    {hasFixedRights(member.role) ? (
+                      <span className={styles.muted}>{member.role === "agent" ? "Eigen orders" : "Alles"}</span>
+                    ) : (
+                      <button
+                        className="table-link"
+                        type="button"
+                        aria-expanded={openRights === member.userId}
+                        onClick={() => setOpenRights(openRights === member.userId ? "" : member.userId)}
+                      >
+                        {hasCustomRights(member) ? "Aangepast" : "Volgens rol"}
+                        {openRights === member.userId ? " ▴" : " ▾"}
+                      </button>
+                    )}
+                  </td>
+                  <td>
                     {member.role === "agent" ? (
                       <select
-                        className={styles.input}
+                        className={`${styles.input} ${styles.cellSelect}`}
                         value={member.agencyId ?? ""}
+                        aria-label={`Agentschap van ${member.fullName || member.email}`}
                         disabled={!isAdmin || busy}
                         onChange={(event) =>
                           updateMember(member, { agencyId: event.target.value || null })
@@ -199,10 +359,14 @@ export default function UsersPage() {
                         ))}
                       </select>
                     ) : (
-                      "—"
+                      <span className={styles.muted}>—</span>
                     )}
                   </td>
-                  <td>{member.active ? "Actief" : "Uitgeschakeld"}</td>
+                  <td>
+                    <span className={`status-badge ${member.active ? "status-success" : "status-neutral"}`}>
+                      {member.active ? "Actief" : "Uitgeschakeld"}
+                    </span>
+                  </td>
                   <td className="table-number">
                     {isAdmin && member.active && member.userId !== access?.userId && (
                       <button
@@ -222,98 +386,48 @@ export default function UsersPage() {
                     )}
                   </td>
                 </tr>
+                {openRights === member.userId && !hasFixedRights(member.role) && (
+                  <tr className={styles.rightsRow}>
+                    <td colSpan={7}>
+                      <RightsEditor
+                        key={`${member.role} ${JSON.stringify(member.rights)}`}
+                        name={member.fullName || member.email}
+                        role={member.role as OrganizationRole}
+                        value={member.rights}
+                        disabled={!isAdmin || busy}
+                        onSave={(rights) =>
+                          void run(
+                            () => send("/api/members", "PATCH", { userId: member.userId, rights }),
+                            `De rechten van ${member.fullName || member.email} zijn opgeslagen.`,
+                          )
+                        }
+                      />
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               ))}
+              {members.length === 0 && (
+                <tr>
+                  <td colSpan={7} className={styles.empty}>
+                    Nog geen personen.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
 
-        {isAdmin && (
-          <form
-            className={styles.addForm}
-            onSubmit={(event) => {
-              event.preventDefault();
-              void run(
-                () => send("/api/members/invite", "POST", person),
-                `Uitnodiging verstuurd naar ${person.email}.`,
-              ).then(() => setPerson(emptyPerson));
-            }}
-          >
-            <strong>Persoon toevoegen</strong>
-            <input
-              className={styles.input}
-              placeholder="Naam"
-              value={person.fullName}
-              onChange={(event) => setPerson({ ...person, fullName: event.target.value })}
-            />
-            <input
-              className={styles.input}
-              type="email"
-              required
-              placeholder="E-mailadres"
-              value={person.email}
-              onChange={(event) => setPerson({ ...person, email: event.target.value })}
-            />
-            <select
-              className={styles.input}
-              value={person.role}
-              onChange={(event) =>
-                setPerson({
-                  ...person,
-                  role: event.target.value as OrganizationRole,
-                  agencyId: event.target.value === "agent" ? person.agencyId || activeAgencies[0]?.id || "" : "",
-                })
-              }
-            >
-              {organizationRoles
-                .filter((role) => role !== "owner")
-                .map((role) => (
-                  <option key={role} value={role}>
-                    {roleLabels[role]}
-                  </option>
-                ))}
-            </select>
-            {person.role === "agent" && (
-              <select
-                className={styles.input}
-                required
-                value={person.agencyId}
-                onChange={(event) => setPerson({ ...person, agencyId: event.target.value })}
-              >
-                <option value="">Kies agentschap</option>
-                {activeAgencies.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-            )}
-            <button className="button button-primary" type="submit" disabled={busy}>
-              Uitnodigen
-            </button>
-            <button
-              className="button button-secondary"
-              type="button"
-              disabled={busy || !person.email}
-              title="Voor iemand die al een account heeft"
-              onClick={() =>
-                void run(
-                  () => send("/api/members", "POST", person),
-                  `${person.email} is gekoppeld.`,
-                ).then(() => setPerson(emptyPerson))
-              }
-            >
-              Bestaand account koppelen
-            </button>
-          </form>
-        )}
-
         <div className={styles.roles}>
-          <strong>Wat mag elke rol</strong>
-          {organizationRoles.map((role) => (
-            <p key={role}>
-              <b>{roleLabels[role]}</b>: {roleDescriptions[role]}
-            </p>
-          ))}
+          <div className={styles.rolesTitle}>Wat mag elke rol? <span>Daarna per persoon aan te passen via Rechten.</span></div>
+          <dl className={styles.roleList}>
+            {organizationRoles.map((role) => (
+              <div key={role} className={styles.roleItem}>
+                <dt>{roleLabels[role]}</dt>
+                <dd>{roleDescriptions[role]}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
       </section>
 
@@ -325,10 +439,93 @@ export default function UsersPage() {
               Een agentschap kan één of meer personen hebben. Klanten en orders van een agentschap zijn alleen voor die personen zichtbaar (en voor jullie).
             </p>
           </div>
+          {isAdmin && !agencyFormOpen && (
+            <button className={`button button-primary ${styles.headerButton}`} type="button" onClick={() => setShowAgencyForm(true)}>
+              Agentschap toevoegen
+            </button>
+          )}
         </div>
 
+        {isAdmin && agencyFormOpen && (
+          <form
+            className={styles.panel}
+            onSubmit={(event) => {
+              event.preventDefault();
+              void run(
+                () => send("/api/agencies", "POST", agency),
+                agency.id ? `${agency.name} is bijgewerkt.` : `${agency.name} is toegevoegd.`,
+              ).then(closeAgencyForm);
+            }}
+          >
+            <div className={styles.panelTitle}>{agency.id ? `${agency.name || "Agentschap"} wijzigen` : "Agentschap toevoegen"}</div>
+            <div className={styles.fields}>
+              <label className={styles.field}>
+                <span>Naam agentschap</span>
+                <input
+                  className={styles.input}
+                  required
+                  value={agency.name}
+                  onChange={(event) => setAgency({ ...agency, name: event.target.value })}
+                />
+              </label>
+              <label className={styles.field}>
+                <span>Contactpersoon</span>
+                <input
+                  className={styles.input}
+                  value={agency.contactPerson}
+                  onChange={(event) => setAgency({ ...agency, contactPerson: event.target.value })}
+                />
+              </label>
+              <label className={styles.field}>
+                <span>E-mail</span>
+                <input
+                  className={styles.input}
+                  type="email"
+                  value={agency.email}
+                  onChange={(event) => setAgency({ ...agency, email: event.target.value })}
+                />
+              </label>
+              <label className={styles.field}>
+                <span>Telefoon</span>
+                <input
+                  className={styles.input}
+                  value={agency.phone}
+                  onChange={(event) => setAgency({ ...agency, phone: event.target.value })}
+                />
+              </label>
+            </div>
+            <div className={styles.panelActions}>
+              {agency.id && (
+                <label className={styles.check}>
+                  <input
+                    type="checkbox"
+                    checked={agency.active}
+                    onChange={(event) => setAgency({ ...agency, active: event.target.checked })}
+                  />
+                  Actief
+                </label>
+              )}
+              <button className="button button-secondary" type="button" onClick={closeAgencyForm}>
+                Annuleren
+              </button>
+              <button className="button button-primary" type="submit" disabled={busy}>
+                {agency.id ? "Opslaan" : "Toevoegen"}
+              </button>
+            </div>
+          </form>
+        )}
+
         <div className="table-wrapper">
-          <table className="data-table">
+          <table className={`data-table ${styles.table}`}>
+            <colgroup>
+              <col style={{ width: "22%" }} />
+              <col style={{ width: "20%" }} />
+              <col style={{ width: "24%" }} />
+              <col style={{ width: "14%" }} />
+              <col style={{ width: "80px" }} />
+              <col style={{ width: "90px" }} />
+              <col style={{ width: "80px" }} />
+            </colgroup>
             <thead>
               <tr>
                 <th>Naam</th>
@@ -350,10 +547,21 @@ export default function UsersPage() {
                   <td className="table-number">
                     {members.filter((member) => member.agencyId === item.id && member.active).length}
                   </td>
-                  <td>{item.active ? "Actief" : "Inactief"}</td>
+                  <td>
+                    <span className={`status-badge ${item.active ? "status-success" : "status-neutral"}`}>
+                      {item.active ? "Actief" : "Inactief"}
+                    </span>
+                  </td>
                   <td className="table-number">
                     {isAdmin && (
-                      <button className={styles.link} type="button" onClick={() => setAgency(item)}>
+                      <button
+                        className="table-link"
+                        type="button"
+                        onClick={() => {
+                          setAgency(item);
+                          setShowAgencyForm(true);
+                        }}
+                      >
                         Wijzigen
                       </button>
                     )}
@@ -362,71 +570,15 @@ export default function UsersPage() {
               ))}
               {agencies.length === 0 && (
                 <tr>
-                  <td colSpan={7}>Nog geen agentschappen.</td>
+                  <td colSpan={7} className={styles.empty}>
+                    Nog geen agentschappen.
+                    {isAdmin && !agencyFormOpen && " Voeg er een toe met de knop rechtsboven."}
+                  </td>
                 </tr>
               )}
             </tbody>
           </table>
         </div>
-
-        {isAdmin && (
-          <form
-            className={styles.addForm}
-            onSubmit={(event) => {
-              event.preventDefault();
-              void run(
-                () => send("/api/agencies", "POST", agency),
-                agency.id ? `${agency.name} is bijgewerkt.` : `${agency.name} is toegevoegd.`,
-              ).then(() => setAgency(emptyAgency));
-            }}
-          >
-            <strong>{agency.id ? "Agentschap wijzigen" : "Agentschap toevoegen"}</strong>
-            <input
-              className={styles.input}
-              required
-              placeholder="Naam agentschap"
-              value={agency.name}
-              onChange={(event) => setAgency({ ...agency, name: event.target.value })}
-            />
-            <input
-              className={styles.input}
-              placeholder="Contactpersoon"
-              value={agency.contactPerson}
-              onChange={(event) => setAgency({ ...agency, contactPerson: event.target.value })}
-            />
-            <input
-              className={styles.input}
-              type="email"
-              placeholder="E-mail"
-              value={agency.email}
-              onChange={(event) => setAgency({ ...agency, email: event.target.value })}
-            />
-            <input
-              className={styles.input}
-              placeholder="Telefoon"
-              value={agency.phone}
-              onChange={(event) => setAgency({ ...agency, phone: event.target.value })}
-            />
-            {agency.id && (
-              <label className={styles.check}>
-                <input
-                  type="checkbox"
-                  checked={agency.active}
-                  onChange={(event) => setAgency({ ...agency, active: event.target.checked })}
-                />
-                Actief
-              </label>
-            )}
-            <button className="button button-primary" type="submit" disabled={busy}>
-              {agency.id ? "Opslaan" : "Toevoegen"}
-            </button>
-            {agency.id && (
-              <button className="button button-secondary" type="button" onClick={() => setAgency(emptyAgency)}>
-                Annuleren
-              </button>
-            )}
-          </form>
-        )}
       </section>
     </div>
   );

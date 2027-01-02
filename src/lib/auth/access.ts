@@ -1,5 +1,6 @@
 import "server-only";
 
+import { resolveRights, type Rights } from "@/lib/auth/rights";
 import { createClient } from "@/lib/supabase/server";
 
 type Row = Record<string, unknown>;
@@ -23,6 +24,7 @@ export type Access = {
   agencyId: string | null;
   isAgent: boolean;
   isAdmin: boolean;
+  rights: Rights;
 };
 
 /**
@@ -82,6 +84,7 @@ export async function getAccess(): Promise<Access> {
     agencyId,
     isAgent,
     isAdmin: role === "owner" || role === "admin",
+    rights: resolveRights(role, membership.permissions),
   };
 }
 

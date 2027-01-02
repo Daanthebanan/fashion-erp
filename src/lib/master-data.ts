@@ -1,5 +1,5 @@
-import { isAgentUser } from "@/lib/access-client";
-import { loadSharedStateItems } from "@/lib/shared-state-client";
+import { isAgentUser, userCanEdit } from "@/lib/access-client";
+import { loadSharedStateItems, reportRefusedSave } from "@/lib/shared-state-client";
 
 export type MasterDataEntity =
   | "brands"
@@ -232,7 +232,16 @@ async function persistMasterDataStore(
     const body = (await response.json().catch(() => null)) as
       | { error?: string }
       | null;
+    reportRefusedSave(response.status);
     throw new Error(body?.error ?? "Stamgegevens konden niet worden opgeslagen.");
+  }
+}
+
+// Bij het laden vult STiTch ontbrekende standaardwaarden aan. Wie de
+// stamgegevens niet mag wijzigen, werkt ermee zonder ze op te slaan.
+async function persistDefaults(store: Record<MasterDataEntity, MasterDataItem[]>) {
+  if (userCanEdit("products", "purchasing", "settings")) {
+    await persistMasterDataStore(store);
   }
 }
 
@@ -261,7 +270,7 @@ export async function hydrateMasterData(): Promise<void> {
     }
   } else {
     masterDataCache = createInitialStore();
-    await persistMasterDataStore(masterDataCache);
+    await persistDefaults(masterDataCache);
   }
 
   const suppliers =
@@ -358,9 +367,7 @@ export async function hydrateMasterData(): Promise<void> {
   // onvoorwaardelijke schrijfactie bij iedere paginalaad overschreef
   // wijzigingen die intussen in een ander tabblad waren opgeslagen.
   if (colorFamiliesChanged || suppliersChanged) {
-    await persistMasterDataStore(
-      masterDataCache,
-    );
+    await persistDefaults(masterDataCache);
   }
 
   if (isBrowser()) {

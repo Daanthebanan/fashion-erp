@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { canEdit, resolveRights, type RightArea, type Rights } from "@/lib/auth/rights";
 
 export type ClientAccess = {
   userId: string;
@@ -11,6 +12,7 @@ export type ClientAccess = {
   agencyName: string;
   organizationName: string;
   organizationEmail: string;
+  rights: Rights;
 };
 
 let access: ClientAccess | null = null;
@@ -36,6 +38,7 @@ export async function loadAccess(): Promise<ClientAccess | null> {
     agencyName: String(body.access?.agencyName ?? ""),
     organizationName: String(body.organization?.name ?? ""),
     organizationEmail: String(body.organization?.email ?? ""),
+    rights: body.access?.rights ?? resolveRights(String(body.access?.role ?? "read_only"), null),
   };
   listeners.forEach((listener) => listener());
   return access;
@@ -47,6 +50,11 @@ export function getAccessSnapshot() {
 
 export function isAgentUser() {
   return Boolean(access?.isAgent);
+}
+
+/** Mag de ingelogde medewerker minstens één van deze onderdelen bewerken? */
+export function userCanEdit(...areas: RightArea[]) {
+  return Boolean(access && canEdit(access.rights, areas));
 }
 
 export function useAccess() {

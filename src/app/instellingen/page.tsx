@@ -1,4 +1,8 @@
+"use client";
+
 import Link from "next/link";
+import { useAccess } from "@/lib/access-client";
+import { mayOpenPage } from "@/lib/auth/rights";
 import { PageHeader } from "@/components/ui/page-header";
 import styles from "./settings.module.css";
 
@@ -118,6 +122,11 @@ const settings = [
 ];
 
 export default function SettingsPage() {
+  const access = useAccess();
+  const visible = settings.filter(
+    (setting) => !access || mayOpenPage(access.rights, setting.href),
+  );
+
   return (
     <div>
       <PageHeader
@@ -127,7 +136,7 @@ export default function SettingsPage() {
       />
 
       <section className={styles.grid}>
-        {settings.map((setting) => (
+        {visible.map((setting) => (
           <Link
             key={setting.title}
             href={setting.href}
