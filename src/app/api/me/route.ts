@@ -32,6 +32,7 @@ export async function GET() {
         isAdmin: access.isAdmin,
         agencyId: access.agencyId,
         agencyName,
+        rights: access.rights,
       },
     });
   } catch (error) {

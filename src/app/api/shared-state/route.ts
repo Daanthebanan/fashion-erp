@@ -103,7 +103,8 @@ export async function PUT(request: NextRequest) {
   if (error) {
     return NextResponse.json(
       { error: error.message },
-      { status: 500 },
+      // 42501: de rechten van deze gebruiker staan dit niet toe.
+      { status: error.code === "42501" ? 403 : 500 },
     );
   }
 

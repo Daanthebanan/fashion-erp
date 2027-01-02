@@ -20,7 +20,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
     const body = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>;
     const signed = validSignature(body);
-    if (!signed) throw new AccessError("Laat de klant tekenen en akkoord gaan met de verkoopvoorwaarden.", 400);
+    if (!signed) throw new AccessError("Vul de naam in en laat de klant tekenen.", 400);
 
     const { data: order, error } = await access.supabase
       .from("sales_orders")
@@ -32,7 +32,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!order) throw new AccessError("Verkooporder niet gevonden.", 404);
     if (order.status === "Geannuleerd") throw new AccessError("Een geannuleerde order kan niet worden ondertekend.", 400);
 
-    const terms = await acceptSalesTerms(access.supabase, access.organizationId, body.termsVersionId);
+    const terms = await acceptSalesTerms(access.supabase, access.organizationId, body);
     if (!terms.ok) throw new AccessError(terms.message, terms.reason === "changed" ? 409 : 400);
     const signedAt = new Date().toISOString();
     const { error: updateError } = await access.supabase
@@ -41,7 +41,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         profile: {
           ...((order.profile ?? {}) as Record<string, unknown>),
           signature: { name: signed.signerName, image: signed.signature, signedAt },
-          termsAcceptedAt: signedAt,
           ...terms.profile,
         },
       })

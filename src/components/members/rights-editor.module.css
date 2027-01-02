@@ -1,0 +1,99 @@
+.editor {
+  max-width: 760px;
+  padding: 10px 4px 14px;
+  font-size: 13px;
+}
+
+.list {
+  margin-top: 8px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 20px;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--border-light);
+  padding: 9px 0;
+}
+
+.legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.area small {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.levels {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+
+.level {
+  position: relative;
+  cursor: pointer;
+}
+
+.level + .level {
+  border-left: 1px solid var(--border);
+}
+
+.level input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.level span {
+  display: block;
+  padding: 7px 13px;
+  white-space: nowrap;
+}
+
+.level input:checked + span {
+  background: var(--primary);
+  color: #fff;
+}
+
+.level input:focus-visible + span {
+  outline: 2px solid var(--primary);
+  outline-offset: -4px;
+}
+
+.level input:checked:focus-visible + span {
+  outline-color: #fff;
+}
+
+.row:disabled {
+  opacity: 0.65;
+}
+
+.row:disabled .level {
+  cursor: default;
+}
+
+.hint {
+  margin: 6px 0 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

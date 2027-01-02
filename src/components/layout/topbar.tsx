@@ -1,5 +1,6 @@
 "use client";
 
+import { mayOpenPage } from "@/lib/auth/rights";
 import { useAccess } from "@/lib/access-client";
 import { roleLabels, type OrganizationRole } from "@/lib/auth/roles";
 import Link from "next/link";
@@ -234,16 +235,24 @@ export function Topbar() {
       .trim()
       .toLowerCase();
 
+    const allowed = navigation.filter(
+      (item) => !access || access.isAgent || mayOpenPage(access.rights, item.href),
+    );
+
     if (!normalized) {
-      return navigation.slice(0, 7);
+      return allowed.slice(0, 7);
     }
 
-    return navigation.filter((item) =>
+    return allowed.filter((item) =>
       `${item.label} ${item.keywords}`
         .toLowerCase()
         .includes(normalized),
     );
-  }, [query]);
+  }, [query, access]);
+
+  function mayOpen(href: string) {
+    return !access || access.isAgent || mayOpenPage(access.rights, href);
+  }
 
   function toggleSidebar() {
     window.dispatchEvent(
@@ -340,6 +349,7 @@ export function Topbar() {
                   Meldingen
                 </div>
 
+                {mayOpen("/facturen") && (
                 <Link
                   href="/facturen"
                   onClick={() =>
@@ -353,7 +363,9 @@ export function Topbar() {
                     Bekijk betalingen en vervaldata.
                   </span>
                 </Link>
+                )}
 
+                {mayOpen("/inkoop") && (
                 <Link
                   href="/inkoop"
                   onClick={() =>
@@ -367,7 +379,9 @@ export function Topbar() {
                     Bekijk openstaande inkooporders.
                   </span>
                 </Link>
+                )}
 
+                {mayOpen("/systeemcontrole") && (
                 <Link
                   href="/systeemcontrole"
                   onClick={() =>
@@ -381,6 +395,7 @@ export function Topbar() {
                     Controleer de volledige workflow.
                   </span>
                 </Link>
+                )}
               </div>
             )}
           </div>
@@ -462,6 +477,7 @@ export function Topbar() {
                   </div>
                 </div>
 
+                {mayOpen("/instellingen/gebruikers") && (
                 <Link
                   href="/instellingen/gebruikers"
                   onClick={() =>
@@ -470,7 +486,9 @@ export function Topbar() {
                 >
                   Gebruikers en rechten
                 </Link>
+                )}
 
+                {mayOpen("/instellingen/bedrijf") && (
                 <Link
                   href="/instellingen/bedrijf"
                   onClick={() =>
@@ -479,6 +497,7 @@ export function Topbar() {
                 >
                   Bedrijfsinstellingen
                 </Link>
+                )}
 
                 <Link
                   href="/account/wachtwoord"

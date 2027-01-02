@@ -1,3 +1,4 @@
+import { mayCallApi, mayOpenPage, resolveRights } from "@/lib/auth/rights";
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import {
@@ -128,7 +129,8 @@ export async function updateSession(request: NextRequest) {
   if (user && !isPublicPath(pathname)) {
     const { data: memberships } = await supabase
       .from("organization_members")
-      .select("role")
+      // Alles, zodat dit ook werkt zolang de kolom permissions nog niet bestaat.
+      .select("*")
       .eq("user_id", user.id)
       .eq("active", true);
 
@@ -162,6 +164,38 @@ export async function updateSession(request: NextRequest) {
         portalUrl.pathname = "/portal";
         portalUrl.search = "";
         return NextResponse.redirect(portalUrl);
+      }
+    }
+
+    // Een medewerker opent en wijzigt alleen wat binnen zijn rechten valt. De
+    // database dwingt dit ook af; hier komt de duidelijke melding vandaan.
+    if (roles.length && !isAgent && !isPortalPath(pathname)) {
+      let membership = memberships![0];
+      if (memberships!.length > 1) {
+        const { data: preference } = await supabase
+          .from("user_preferences")
+          .select("active_organization_id")
+          .eq("user_id", user.id)
+          .maybeSingle();
+        membership =
+          memberships!.find(
+            (row) => String(row.organization_id) === String(preference?.active_organization_id ?? ""),
+          ) ?? membership;
+      }
+      const rights = resolveRights(String(membership.role), membership.permissions);
+
+      if (pathname.startsWith("/api/")) {
+        if (!mayCallApi(rights, pathname, request.method)) {
+          return NextResponse.json(
+            { error: "Je hebt geen rechten om dit te wijzigen. Vraag een eigenaar of administrator om toegang." },
+            { status: 403 },
+          );
+        }
+      } else if (!mayOpenPage(rights, pathname)) {
+        const homeUrl = request.nextUrl.clone();
+        homeUrl.pathname = "/";
+        homeUrl.search = "?geen-toegang=1";
+        return NextResponse.redirect(homeUrl);
       }
     }
 

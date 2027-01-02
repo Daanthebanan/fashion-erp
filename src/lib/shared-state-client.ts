@@ -1,9 +1,27 @@
 "use client";
 
+import { userCanEdit } from "@/lib/access-client";
+import { sharedStateWriteAreas } from "@/lib/auth/rights";
+
 type SharedStateItem = {
   key?: string;
   value?: string;
 };
+
+/** Een wijziging is niet opgeslagen; het scherm toont dan een melding. */
+export const sharedStateRefusedEvent = "stitch-shared-state-refused";
+
+/** Toont de melding dat een wijziging niet is opgeslagen. */
+export function reportRefusedSave(status?: number) {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(
+    new CustomEvent(sharedStateRefusedEvent, {
+      detail: status === 403
+        ? "Je hebt geen rechten om dit te wijzigen. De wijziging is niet opgeslagen."
+        : "Opslaan is niet gelukt. Vernieuw de pagina en probeer het opnieuw.",
+    }),
+  );
+}
 
 const cache = new Map<string, string>();
 
@@ -71,9 +89,21 @@ export function getSharedStateValue<T>(key: string, fallback: T): T {
   }
 }
 
-export function setSharedStateValue<T>(key: string, value: T) {
+/**
+ * `automatic`: de app slaat dit zelf op, zonder dat iemand iets wijzigt (een
+ * kopie of een aanvulling bij het laden). Wie hier geen rechten voor heeft,
+ * houdt het dan alleen in het eigen scherm. Anders zou iemand die een lijst
+ * niet mag zien, hem met een lege lijst overschrijven.
+ */
+export function setSharedStateValue<T>(
+  key: string,
+  value: T,
+  options: { automatic?: boolean } = {},
+) {
   const serialized = JSON.stringify(value);
   cache.set(key, serialized);
+
+  if (options.automatic && !userCanEdit(...sharedStateWriteAreas(key))) return;
 
   void fetch("/api/shared-state", {
     method: "PUT",
@@ -84,6 +114,7 @@ export function setSharedStateValue<T>(key: string, value: T) {
     .then(async (response) => {
       if (response.ok) return;
       const body = (await response.json().catch(() => null)) as unknown;
+      reportRefusedSave(response.status);
       throw new Error(
         parseResponseError(body, `Opslaan van ${key} is mislukt.`),
       );

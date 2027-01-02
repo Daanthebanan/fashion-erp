@@ -19,6 +19,7 @@ import {
 } from "@/lib/module-settings";
 import styles from "./sidebar.module.css";
 import { useAccess } from "@/lib/access-client";
+import { canView, mayOpenPage } from "@/lib/auth/rights";
 import {
   AppIcon,
   type AppIconName,
@@ -308,11 +309,11 @@ export function Sidebar() {
         ...group,
         items: group.items.filter(
           (item) =>
-            !item.module ||
-            moduleSettings[item.module],
+            (!item.module || moduleSettings[item.module]) &&
+            (isAgent || !access || mayOpenPage(access.rights, item.href)),
         ),
-      })),
-    [moduleSettings, isAgent],
+      })).filter((group) => group.items.length > 0),
+    [moduleSettings, isAgent, access],
   );
 
   useEffect(() => {
@@ -501,6 +502,7 @@ export function Sidebar() {
           </div>
         ) : (
         <>
+        {(!access || canView(access.rights, ["settings"])) && (
         <Link
           href="/instellingen"
           className={`sidebar-link ${
@@ -535,11 +537,12 @@ export function Sidebar() {
           </span>
           <span>Instellingen</span>
         </Link>
+        )}
 
         <Link
-          href="/instellingen/bedrijf"
+          href={!access || canView(access.rights, ["settings"]) ? "/instellingen/bedrijf" : "/"}
           className="sidebar-company"
-          title="Bedrijfsinstellingen openen"
+          title={!access || canView(access.rights, ["settings"]) ? "Bedrijfsinstellingen openen" : companyName}
         >
           {company.logoDataUrl ? (
             <img

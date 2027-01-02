@@ -71,7 +71,7 @@ export default function SalesTermsSettingsPage() {
             )}
             {canEdit && !savedAt && (
               <div className={styles.warning}>
-                Er zijn nog geen voorwaarden. Zonder voorwaarden kunnen klanten geen order plaatsen of ondertekenen.
+                Er zijn nog geen voorwaarden. Klanten kunnen wel bestellen, maar gaan dan nergens mee akkoord.
               </div>
             )}
             {message && <div className={styles.message} role="status">{message}</div>}
@@ -108,6 +108,9 @@ export default function SalesTermsSettingsPage() {
                 />
               </label>
             </div>
+            <p className={styles.muted}>
+              Je bent zelf verantwoordelijk voor deze tekst. STiTch controleert de inhoud niet.
+            </p>
             <p className={styles.muted}>
               Zet een lege regel tussen alinea&apos;s. Een regel die begint met bijvoorbeeld “Artikel 1” wordt een kopje.
             </p>

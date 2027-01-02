@@ -30,6 +30,8 @@ import {
   getSalesOrderTotals,
   type SalesOrder,
 } from "@/lib/sales";
+import { useAccess } from "@/lib/access-client";
+import { canEdit, canView, mayOpenPage, type RightArea } from "@/lib/auth/rights";
 import styles from "./dashboard.module.css";
 import insightStyles from "@/components/dashboard/dashboard-insights.module.css";
 import {
@@ -164,6 +166,9 @@ export default function DashboardPage() {
     InventoryVariantRow[]
   >([]);
   const [loaded, setLoaded] = useState(false);
+  const access = useAccess();
+  const sees = (...areas: RightArea[]) => !access || canView(access.rights, areas);
+  const opens = (href: string) => !access || mayOpenPage(access.rights, href);
   const [deliveriesToInvoice, setDeliveriesToInvoice] = useState<DeliveryToInvoice[]>([]);
   const products = getStoredProducts();
   const collectionByProduct = useMemo(
@@ -188,7 +193,7 @@ export default function DashboardPage() {
   useEffect(() => {
     async function loadDashboardData() {
       const [orders, loadedPurchaseOrders] = await Promise.all([
-        loadSalesOrders(),
+        loadSalesOrders().catch(() => [] as SalesOrder[]),
         // Echte inkooporders uit de database (niet de oude lokale opslag).
         fetchPurchaseOrders().catch(() => [] as PurchaseOrder[]),
       ]);
@@ -403,16 +408,16 @@ export default function DashboardPage() {
   );
 
   const metrics = [
-    {
+    sees("sales") && {
       label: "Orderintake deze maand",
       value: money(intakeThisMonth),
-      change: "Rapportage",
+      change: opens("/rapportages") ? "Rapportage" : "Bekijk orders",
       detail: "bevestigde orders excl. btw",
-      href: "/rapportages",
+      href: opens("/rapportages") ? "/rapportages" : "/verkoop",
       tone: "positive",
       icon: "trend" as AppIconName,
     },
-    {
+    sees("finance") && {
       label: "Te factureren",
       value: money(toInvoiceValue),
       change: `${toInvoice.length} ${toInvoice.length === 1 ? "verzending" : "verzendingen"}`,
@@ -421,7 +426,7 @@ export default function DashboardPage() {
       tone: toInvoice.length > 0 ? "warning" : "neutral",
       icon: "wallet" as AppIconName,
     },
-    {
+    sees("sales") && {
       label: "Open verkooporders",
       value: String(
         dashboard.openSalesOrderCount,
@@ -432,7 +437,7 @@ export default function DashboardPage() {
       tone: "positive",
       icon: "clipboard" as AppIconName,
     },
-  ];
+  ].filter((metric) => metric !== false);
 
   return (
     <div>
@@ -442,14 +447,14 @@ export default function DashboardPage() {
         description="De belangrijkste actuele informatie uit STiTch ERP."
         action={
           <div className="button-group">
-            <Link
+            {opens("/rapportages") && <Link
               href="/rapportages"
               className="button button-secondary"
             >
               Rapport bekijken
-            </Link>
+            </Link>}
 
-            <Link
+            {opens("/verkoop/nieuw") && <Link
               href="/verkoop/nieuw"
               className="button button-primary"
             >
@@ -457,7 +462,7 @@ export default function DashboardPage() {
                 +
               </span>
               Nieuwe verkooporder
-            </Link>
+            </Link>}
           </div>
         }
       />
@@ -499,10 +504,10 @@ export default function DashboardPage() {
             </div>
           </Link>
         ))}
-        <StockMetric
+        {sees("inventory", "purchasing") && sees("sales", "purchasing", "inventory") && <StockMetric
           short={stockSignals.short}
           high={stockSignals.high}
-        />
+        />}
       </section>
 
       {/* Rij 1: wat er te doen is, orderintake en de laatste orders. */}
@@ -511,25 +516,25 @@ export default function DashboardPage() {
           orders={salesOrders}
           purchaseOrders={purchaseOrders}
           products={products}
-          deliveriesToInvoice={deliveriesToInvoice}
+          deliveriesToInvoice={sees("finance") ? deliveriesToInvoice : []}
         />
-        <OrderIntakeChart orders={salesOrders} collectionByProduct={collectionByProduct} />
-        <RecentOrdersCard
+        {sees("sales") && <OrderIntakeChart orders={salesOrders} collectionByProduct={collectionByProduct} />}
+        {sees("sales") && <RecentOrdersCard
           orders={recentSalesOrders}
           statusTone={(status) => orderTone(status)}
           totalOf={(order) => getSalesOrderTotals(order).total}
-        />
+        />}
       </section>
 
       {/* Rij 2: drie even hoge blokken. */}
       <section className={insightStyles.rowThree}>
-        <SoldVsPurchasedChart
+        {sees("sales", "purchasing") && <SoldVsPurchasedChart
           orders={salesOrders}
           purchaseOrders={purchaseOrders}
           collectionByProduct={collectionByProduct}
-        />
-        <TopArticlesChart orders={salesOrders} />
-          <article className={`content-card ${insightStyles.card}`}>
+        />}
+        {sees("sales") && <TopArticlesChart orders={salesOrders} />}
+          {sees("purchasing") && <article className={`content-card ${insightStyles.card}`}>
             <div className="content-card-header">
               <div>
                 <h2 className="content-card-title">
@@ -609,12 +614,12 @@ export default function DashboardPage() {
               </div>
             )}
 
-          </article>
+          </article>}
 
       </section>
 
       {/* Klaar om te factureren: per verzending een factuur maken. */}
-      <section className={insightStyles.rowFull}>
+      {(!access || canEdit(access.rights, ["finance"])) && <section className={insightStyles.rowFull}>
         <ReadyToInvoiceCard
           deliveries={deliveriesToInvoice}
           customers={getCachedCustomers()}
@@ -623,16 +628,16 @@ export default function DashboardPage() {
             router.push(`/facturen/${invoice.id}`);
           }}
         />
-      </section>
+      </section>}
 
       {/* Rij 3: slow movers over de volle breedte. */}
-      <section className={insightStyles.rowFull}>
+      {sees("inventory", "purchasing") && <section className={insightStyles.rowFull}>
         <SlowMoversCard
           orders={salesOrders}
           purchaseOrders={purchaseOrders}
           products={products}
         />
-      </section>
+      </section>}
 
     </div>
   );

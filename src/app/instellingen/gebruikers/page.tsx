@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { PageHeader } from "@/components/ui/page-header";
 import {
   organizationRoles,
@@ -10,6 +10,8 @@ import {
 } from "@/lib/auth/roles";
 import { loadMembers, type OrganizationMember } from "@/lib/sales";
 import { useAccess } from "@/lib/access-client";
+import { RightsEditor } from "@/components/members/rights-editor";
+import { hasFixedRights, rightAreas, roleRights, type Rights } from "@/lib/auth/rights";
 import styles from "./users.module.css";
 
 type Agency = {
@@ -48,6 +50,11 @@ async function send(url: string, method: string, body: unknown) {
   return data;
 }
 
+function hasCustomRights(member: { role: string; rights: Rights }) {
+  const base = roleRights[member.role as OrganizationRole];
+  return rightAreas.some((area) => member.rights[area] !== base?.[area]);
+}
+
 export default function UsersPage() {
   const access = useAccess();
   const [members, setMembers] = useState<OrganizationMember[]>([]);
@@ -57,6 +64,7 @@ export default function UsersPage() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [openRights, setOpenRights] = useState("");
 
   async function reload() {
     const [memberList, agencyResponse] = await Promise.all([
@@ -137,6 +145,7 @@ export default function UsersPage() {
                 <th>Naam</th>
                 <th>E-mail</th>
                 <th>Rol</th>
+                <th>Rechten</th>
                 <th>Agentschap</th>
                 <th>Status</th>
                 <th />
@@ -144,7 +153,8 @@ export default function UsersPage() {
             </thead>
             <tbody>
               {members.map((member) => (
-                <tr key={member.userId}>
+                <Fragment key={member.userId}>
+                <tr>
                   <td>
                     <input
                       className={styles.input}
@@ -162,7 +172,7 @@ export default function UsersPage() {
                     <select
                       className={styles.input}
                       value={member.role}
-                      disabled={!isAdmin || busy || member.userId === access?.userId}
+                      disabled={!isAdmin || busy || member.userId === access?.userId || (member.role === "owner" && access?.role !== "owner")}
                       onChange={(event) => {
                         const role = event.target.value;
                         if (role === "agent" && !activeAgencies.length) {
@@ -176,11 +186,26 @@ export default function UsersPage() {
                       }}
                     >
                       {organizationRoles.map((role) => (
-                        <option key={role} value={role}>
+                        <option key={role} value={role} disabled={role === "owner" && access?.role !== "owner"}>
                           {roleLabels[role]}
                         </option>
                       ))}
                     </select>
+                  </td>
+                  <td>
+                    {hasFixedRights(member.role) ? (
+                      member.role === "agent" ? "Eigen orders" : "Alles"
+                    ) : (
+                      <button
+                        className={styles.link}
+                        type="button"
+                        aria-expanded={openRights === member.userId}
+                        onClick={() => setOpenRights(openRights === member.userId ? "" : member.userId)}
+                      >
+                        {hasCustomRights(member) ? "Aangepast" : "Volgens rol"}
+                        {openRights === member.userId ? " ▴" : " ▾"}
+                      </button>
+                    )}
                   </td>
                   <td>
                     {member.role === "agent" ? (
@@ -222,6 +247,26 @@ export default function UsersPage() {
                     )}
                   </td>
                 </tr>
+                {openRights === member.userId && !hasFixedRights(member.role) && (
+                  <tr>
+                    <td colSpan={7}>
+                      <RightsEditor
+                        key={`${member.role} ${JSON.stringify(member.rights)}`}
+                        name={member.fullName || member.email}
+                        role={member.role as OrganizationRole}
+                        value={member.rights}
+                        disabled={!isAdmin || busy}
+                        onSave={(rights) =>
+                          void run(
+                            () => send("/api/members", "PATCH", { userId: member.userId, rights }),
+                            `De rechten van ${member.fullName || member.email} zijn opgeslagen.`,
+                          )
+                        }
+                      />
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               ))}
             </tbody>
           </table>
@@ -308,7 +353,7 @@ export default function UsersPage() {
         )}
 
         <div className={styles.roles}>
-          <strong>Wat mag elke rol</strong>
+          <strong>Wat mag elke rol (daarna per persoon aan te passen)</strong>
           {organizationRoles.map((role) => (
             <p key={role}>
               <b>{roleLabels[role]}</b>: {roleDescriptions[role]}

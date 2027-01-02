@@ -1,5 +1,6 @@
 "use client";
 
+import { reportRefusedSave } from "@/lib/shared-state-client";
 import type { PricingData } from "@/lib/pricing/resolve";
 
 /**
@@ -65,6 +66,7 @@ async function send(url: string, init: RequestInit) {
   const response = await fetch(url, { credentials: "same-origin", ...init });
   if (response.ok) return;
   const body = (await response.json().catch(() => null)) as { error?: string } | null;
+  reportRefusedSave(response.status);
   throw new Error(body?.error ?? `Fout ${response.status}`);
 }
 

@@ -23,7 +23,7 @@ type Texts = Record<
   | "total" | "subtotal" | "shipping" | "free" | "freeReached" | "freeProgress" | "vat"
   | "deliveryDate" | "earliest" | "notes" | "place" | "placing" | "exclVat"
   | "errorEmpty" | "errorDate" | "errorNotEnough" | "errorUnavailable" | "errorGeneric"
-  | "termsAccept" | "termsLink" | "errorTerms" | "errorTermsChanged" | "errorTermsMissing" | "marketingOptIn"
+  | "termsAccept" | "termsLink" | "errorTerms" | "errorTermsChanged" | "marketingOptIn"
   | "signature" | "signatureHint" | "signatureClear" | "signerName" | "errorSignature"
   | "completeOrder" | "completeOrderIntro" | "itemsInCart" | "pieces" | "amount"
   | "brand" | "season" | "colorCode" | "salesPrice" | "rrp",
@@ -62,7 +62,7 @@ export function CartView({
   suggestions: Suggestion[];
   /** Staat de klant al ingeschreven voor mails? Dan geen vinkje tonen. */
   marketingOptedIn: boolean;
-  /** De versie van de voorwaarden waar de klant hier mee akkoord gaat. */
+  /** De versie waar de klant hier mee akkoord gaat; leeg = dit merk heeft geen voorwaarden. */
   termsVersionId: string;
   texts: Texts;
 }) {
@@ -175,7 +175,7 @@ export function CartView({
     if (!lines?.length) return setError(texts.errorEmpty);
     if (!isAllowedDeliveryDate(deliveryDate)) return setError(texts.errorDate);
     if (!signerName.trim() || !signature) return setError(texts.errorSignature);
-    if (!termsAccepted) return setError(texts.errorTerms);
+    if (termsVersionId && !termsAccepted) return setError(texts.errorTerms);
 
     setPlacing(true);
     const response = await fetch("/api/portal/orders", {
@@ -212,7 +212,6 @@ export function CartView({
     }
     if (body?.error === "deliveryDate") return setError(texts.errorDate);
     if (body?.error === "terms") return setError(texts.errorTerms);
-    if (body?.error === "termsMissing") return setError(texts.errorTermsMissing);
     if (body?.error === "termsChanged") {
       // Nieuwe versie ophalen; de klant moet opnieuw akkoord gaan.
       setTermsAccepted(false);
@@ -420,7 +419,7 @@ export function CartView({
             hint={texts.signatureHint}
           />
 
-          <label className={cart.checkRow}>
+          {termsVersionId && <label className={cart.checkRow}>
             <input
               type="checkbox"
               checked={termsAccepted}
@@ -436,7 +435,7 @@ export function CartView({
               </a>
               .
             </span>
-          </label>
+          </label>}
           {!marketingOptedIn && (
             <label className={cart.checkRow}>
               <input

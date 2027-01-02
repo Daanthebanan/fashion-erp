@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { AccessError, getAccess, requireAdmin, requireInternal } from "@/lib/auth/access";
-import { loadSalesTerms } from "@/lib/legal/sales-terms-server";
 
 export const dynamic = "force-dynamic";
 
@@ -76,9 +75,6 @@ export async function PUT(request: Request) {
 
     const enabled = body.enabled === true;
     if (enabled && !slug) throw new AccessError("Kies eerst een webadres.", 400);
-    if (enabled && !(await loadSalesTerms(access.supabase, access.organizationId))) {
-      throw new AccessError("Vul eerst de verkoopvoorwaarden in bij Instellingen → Verkoopvoorwaarden.", 400);
-    }
 
     const maxVisible = Math.round(Number(body.maxVisiblePerSize));
     const freeFrom = Number(body.shippingFreeFrom);

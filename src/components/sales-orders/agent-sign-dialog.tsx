@@ -5,7 +5,7 @@ import { SignaturePad } from "@/components/signature/signature-pad";
 import type { SalesTerms } from "@/lib/legal/sales-terms";
 import { fetchSalesTerms } from "@/lib/legal/sales-terms-client";
 
-export type OrderSignature = { signerName: string; signature: string; termsAccepted: true; termsVersionId: string };
+export type OrderSignature = { signerName: string; signature: string; termsAccepted: boolean; termsVersionId: string };
 
 /**
  * Venster waarin de klant (winkelier) bij de agent tekent voordat de order
@@ -31,28 +31,24 @@ export function AgentSignDialog({
   const [signerName, setSignerName] = useState(defaultSigner);
   const [signature, setSignature] = useState("");
   const [terms, setTerms] = useState(false);
-  const [salesTerms, setSalesTerms] = useState<SalesTerms | null>(null);
+  // null = dit merk heeft geen verkoopvoorwaarden; undefined = nog niet geladen.
+  const [salesTerms, setSalesTerms] = useState<SalesTerms | null | undefined>(undefined);
   const [showTerms, setShowTerms] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     fetchSalesTerms()
-      .then((loaded) => {
-        setSalesTerms(loaded);
-        if (!loaded) {
-          setError("Er zijn nog geen verkoopvoorwaarden. Een eigenaar of administrator vult ze in bij Instellingen → Verkoopvoorwaarden.");
-        }
-      })
+      .then(setSalesTerms)
       .catch((reason: unknown) =>
         setError(reason instanceof Error ? reason.message : "De verkoopvoorwaarden konden niet worden geladen."),
       );
   }, []);
 
   function confirm() {
-    if (!salesTerms) return;
+    if (salesTerms === undefined) return;
     if (!signerName.trim() || !signature) return setError("Vul de naam in en laat de klant tekenen.");
-    if (!terms) return setError("De klant moet akkoord gaan met de verkoopvoorwaarden.");
-    onConfirm({ signerName: signerName.trim(), signature, termsAccepted: true, termsVersionId: salesTerms.id });
+    if (salesTerms && !terms) return setError("De klant moet akkoord gaan met de verkoopvoorwaarden.");
+    onConfirm({ signerName: signerName.trim(), signature, termsAccepted: Boolean(salesTerms), termsVersionId: salesTerms?.id ?? "" });
   }
 
   return (
@@ -103,7 +99,7 @@ export function AgentSignDialog({
         <span style={{ display: "block", fontSize: 13, fontWeight: 600, marginBottom: 6 }}>Handtekening</span>
         <SignaturePad onChange={setSignature} clearLabel="Opnieuw" hint="Teken met muis, vinger of pen." />
 
-        <label style={{ display: "flex", gap: 10, alignItems: "flex-start", marginTop: 16, fontSize: 13, color: "#3b4654", cursor: "pointer" }}>
+        {salesTerms && <label style={{ display: "flex", gap: 10, alignItems: "flex-start", marginTop: 16, fontSize: 13, color: "#3b4654", cursor: "pointer" }}>
           <input type="checkbox" checked={terms} onChange={(event) => setTerms(event.target.checked)} style={{ marginTop: 2 }} />
           <span>
             De klant gaat akkoord met de{" "}
@@ -116,7 +112,7 @@ export function AgentSignDialog({
             </button>
             .
           </span>
-        </label>
+        </label>}
         {showTerms && salesTerms && (
           <div
             style={{
@@ -149,7 +145,7 @@ export function AgentSignDialog({
             style={{ padding: "9px 16px", border: "1px solid #c6ccd4", borderRadius: 6, background: "#fff", font: "inherit", cursor: "pointer" }}>
             Annuleren
           </button>
-          <button type="button" onClick={confirm} disabled={busy || !salesTerms}
+          <button type="button" onClick={confirm} disabled={busy || salesTerms === undefined}
             style={{ padding: "9px 16px", border: 0, borderRadius: 6, background: "#0875c1", color: "#fff", font: "inherit", fontWeight: 600, cursor: "pointer" }}>
             {busy ? "Bezig…" : confirmLabel}
           </button>

@@ -34,7 +34,8 @@ export function writeStoredArray<T>(
   eventName: string,
   items: T[],
 ): void {
-  setSharedStateValue(key, items);
+  // Dit zijn kopieën van gegevens uit de database.
+  setSharedStateValue(key, items, { automatic: true });
 
   if (isBrowser()) {
     window.dispatchEvent(new CustomEvent(eventName));

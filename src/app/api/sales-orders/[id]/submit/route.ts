@@ -62,9 +62,9 @@ async function update(
       // Eerst laat de agent de klant tekenen en akkoord gaan met de voorwaarden.
       const signed = validSignature(body);
       if (!signed) {
-        throw new AccessError("Laat de klant tekenen en akkoord gaan met de verkoopvoorwaarden.", 400);
+        throw new AccessError("Vul de naam in en laat de klant tekenen.", 400);
       }
-      const terms = await acceptSalesTerms(access.supabase, access.organizationId, body.termsVersionId);
+      const terms = await acceptSalesTerms(access.supabase, access.organizationId, body);
       if (!terms.ok) throw new AccessError(terms.message, terms.reason === "changed" ? 409 : 400);
       const signedAt = new Date().toISOString();
       const { error: signError } = await access.supabase
@@ -73,7 +73,6 @@ async function update(
           profile: {
             ...((order.profile ?? {}) as Record<string, unknown>),
             signature: { name: signed.signerName, image: signed.signature, signedAt },
-            termsAcceptedAt: signedAt,
             ...terms.profile,
           },
         })

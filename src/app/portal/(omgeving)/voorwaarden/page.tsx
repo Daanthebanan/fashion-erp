@@ -12,7 +12,7 @@ export default async function PortalTermsPage() {
     <>
       <h1 className={styles.pageTitle}>{t("termsTitle")}</h1>
       <p className={styles.pageIntro}>
-        {terms ? `${t("termsIntro")} ${t("termsDutchOnly")}` : t("errorTermsMissing")}
+        {terms ? `${t("termsIntro")} ${t("termsDutchOnly")}` : t("termsNone")}
       </p>
       {terms && <section className={styles.card} style={{ maxWidth: 820, lineHeight: 1.6 }}>
         <h2 className={styles.cardTitle}>{terms.title}</h2>
