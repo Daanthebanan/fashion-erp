@@ -1066,25 +1066,11 @@ export default function ProductDetailPage() {
       </section>
 
       {product.variants.length > 0 && (
-        <section className="content-card">
-          <div className="content-card-header">
-            <div>
-              <h2 className="content-card-title">
-                Voorraadhistorie
-              </h2>
-
-              <p className="content-card-description">
-                Bekijk alle voorraadmutaties van deze variant.
-              </p>
-            </div>
-          </div>
-
-          <InventoryMovements
-            variantId={
-              product.variants[0].id
-            }
-          />
-        </section>
+        <InventoryMovements
+          productId={product.id}
+          colors={product.colors}
+          sizes={product.sizes}
+        />
       )}
 
       <section className={styles.dangerZone}>
