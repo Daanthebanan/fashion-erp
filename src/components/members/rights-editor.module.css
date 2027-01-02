@@ -1,23 +1,49 @@
 .editor {
-  max-width: 760px;
-  padding: 10px 4px 14px;
-  font-size: 13px;
+  font-size: 12px;
 }
 
-.list {
-  margin-top: 8px;
-}
-
-.row {
+.head {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
-  gap: 8px 20px;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.head strong {
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.head p {
+  margin: 2px 0 0;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+  gap: 10px;
+}
+
+.box {
+  min-width: 0;
   margin: 0;
-  border: 0;
-  border-top: 1px solid var(--border-light);
-  padding: 9px 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: #fff;
+  padding: 0 0 6px;
+}
+
+.boxChanged {
+  border-color: var(--primary);
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+
+.box:disabled {
+  opacity: 0.65;
 }
 
 .legend {
@@ -28,68 +54,80 @@
   clip-path: inset(50%);
 }
 
-.area small {
+.boxHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--border-light);
+  padding: 10px 12px 9px;
+}
+
+.boxTitle {
   display: block;
-  color: var(--text-secondary);
+  color: var(--text-primary);
   font-size: 12px;
+  font-weight: 650;
 }
 
-.levels {
-  display: inline-flex;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 5px;
+.boxHead small {
+  display: block;
+  margin-top: 1px;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  line-height: 1.4;
 }
 
-.level {
-  position: relative;
+.boxHead :global(.status-badge) {
+  flex-shrink: 0;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  color: var(--text-primary);
+  font-size: 12px;
   cursor: pointer;
 }
 
-.level + .level {
-  border-left: 1px solid var(--border);
-}
-
-.level input {
-  position: absolute;
-  inset: 0;
+.check input {
+  width: 15px;
+  height: 15px;
   margin: 0;
-  opacity: 0;
+  accent-color: var(--primary);
   cursor: inherit;
 }
 
-.level span {
-  display: block;
-  padding: 7px 13px;
-  white-space: nowrap;
-}
-
-.level input:checked + span {
-  background: var(--primary);
-  color: #fff;
-}
-
-.level input:focus-visible + span {
-  outline: 2px solid var(--primary);
-  outline-offset: -4px;
-}
-
-.level input:checked:focus-visible + span {
-  outline-color: #fff;
-}
-
-.row:disabled {
-  opacity: 0.65;
-}
-
-.row:disabled .level {
+.check:has(input:disabled) {
   cursor: default;
 }
 
-.hint {
-  margin: 6px 0 12px;
+.check:has(input:disabled) span {
   color: var(--text-secondary);
-  font-size: 12px;
+}
+
+.differs {
+  margin: 2px 12px 2px;
+  color: var(--primary);
+  font-size: 10.5px;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-top: 12px;
+}
+
+.hint {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 11px;
 }
 
 .actions {

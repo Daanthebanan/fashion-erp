@@ -5,14 +5,21 @@ import {
   rightAreaLabels,
   rightAreas,
   rightLevelLabels,
-  rightLevels,
   roleRights,
+  type RightArea,
+  type RightLevel,
   type Rights,
 } from "@/lib/auth/rights";
 import { roleLabels, type OrganizationRole } from "@/lib/auth/roles";
 import styles from "./rights-editor.module.css";
 
-/** Per onderdeel: geen toegang, bekijken of bewerken. */
+const levelBadge: Record<RightLevel, string> = {
+  none: "status-neutral",
+  view: "status-info",
+  edit: "status-success",
+};
+
+/** Per onderdeel een kader met vinkjes: bekijken, en toevoegen en wijzigen. */
 export function RightsEditor({
   name,
   role,
@@ -31,55 +38,90 @@ export function RightsEditor({
   const changed = rightAreas.some((area) => rights[area] !== value[area]);
   const custom = rightAreas.some((area) => rights[area] !== base[area]);
 
+  function set(area: RightArea, level: RightLevel) {
+    setRights({ ...rights, [area]: level });
+  }
+
   return (
     <div className={styles.editor}>
-      <strong>Wat mag {name}?</strong>
-      <div className={styles.list}>
-        {rightAreas.map((area) => (
-          <fieldset key={area} className={styles.row} disabled={disabled}>
-            <legend className={styles.legend}>{rightAreaLabels[area].label}</legend>
-            <span className={styles.area} aria-hidden="true">
-              {rightAreaLabels[area].label}
-              <small>{rightAreaLabels[area].description}</small>
-            </span>
-            <span className={styles.levels}>
-              {rightLevels.map((level) => (
-                <label key={level} className={styles.level}>
-                  <input
-                    type="radio"
-                    name={`${name}-${area}`}
-                    checked={rights[area] === level}
-                    onChange={() => setRights({ ...rights, [area]: level })}
-                  />
-                  <span>{rightLevelLabels[level]}</span>
-                </label>
-              ))}
-            </span>
-          </fieldset>
-        ))}
+      <div className={styles.head}>
+        <div>
+          <strong>Wat mag {name}?</strong>
+          <p>
+            Begint bij de rol {roleLabels[role]}. Vink per onderdeel aan wat diegene mag.
+          </p>
+        </div>
       </div>
-      <p className={styles.hint}>
-        Gebruikers beheren en orders, facturen of artikelen verwijderen blijft voor een eigenaar of administrator.
-      </p>
-      <div className={styles.actions}>
-        <button
-          className="button button-primary"
-          type="button"
-          disabled={disabled || !changed}
-          onClick={() => onSave(rights)}
-        >
-          Rechten opslaan
-        </button>
-        {custom && (
+
+      <div className={styles.grid}>
+        {rightAreas.map((area) => {
+          const level = rights[area];
+          const differs = level !== base[area];
+          return (
+            <fieldset
+              key={area}
+              className={`${styles.box} ${differs ? styles.boxChanged : ""}`}
+              disabled={disabled}
+            >
+              <legend className={styles.legend}>{rightAreaLabels[area].label}</legend>
+              <div className={styles.boxHead}>
+                <div>
+                  <span className={styles.boxTitle} aria-hidden="true">
+                    {rightAreaLabels[area].label}
+                  </span>
+                  <small>{rightAreaLabels[area].description}</small>
+                </div>
+                <span className={`status-badge ${levelBadge[level]}`}>{rightLevelLabels[level]}</span>
+              </div>
+              <label className={styles.check}>
+                <input
+                  type="checkbox"
+                  checked={level !== "none"}
+                  disabled={level === "edit"}
+                  onChange={(event) => set(area, event.target.checked ? "view" : "none")}
+                />
+                <span>Bekijken</span>
+              </label>
+              <label className={styles.check}>
+                <input
+                  type="checkbox"
+                  checked={level === "edit"}
+                  onChange={(event) => set(area, event.target.checked ? "edit" : "view")}
+                />
+                <span>Toevoegen en wijzigen</span>
+              </label>
+              {differs && (
+                <p className={styles.differs}>Rol {roleLabels[role]}: {rightLevelLabels[base[area]].toLowerCase()}</p>
+              )}
+            </fieldset>
+          );
+        })}
+      </div>
+
+      <div className={styles.foot}>
+        <p className={styles.hint}>
+          Gebruikers beheren en orders, facturen of artikelen verwijderen blijft voor een eigenaar of administrator.
+        </p>
+        <div className={styles.actions}>
+          {custom && (
+            <button
+              className="button button-secondary"
+              type="button"
+              disabled={disabled}
+              onClick={() => setRights(base)}
+            >
+              Herstellen naar rol {roleLabels[role]}
+            </button>
+          )}
           <button
-            className="button button-secondary"
+            className="button button-primary"
             type="button"
-            disabled={disabled}
-            onClick={() => setRights(base)}
+            disabled={disabled || !changed}
+            onClick={() => onSave(rights)}
           >
-            Terug naar rol {roleLabels[role]}
+            Rechten opslaan
           </button>
-        )}
+        </div>
       </div>
     </div>
   );

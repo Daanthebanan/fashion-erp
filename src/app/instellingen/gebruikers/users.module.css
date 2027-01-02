@@ -1,64 +1,236 @@
 .input {
   width: 100%;
-  min-width: 150px;
-  height: 34px;
+  height: 32px;
   border: 1px solid var(--border);
-  border-radius: 3px;
+  border-radius: 4px;
   background: #fff;
-  padding: 0 8px;
+  padding: 0 9px;
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+.input:focus {
+  border-color: var(--primary);
+  outline: none;
+  box-shadow: 0 0 0 2px var(--primary-light);
+}
+
+.input:disabled {
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+}
+
+/* Tabel */
+.table {
+  table-layout: fixed;
+  min-width: 820px;
+}
+
+.table td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.table td:has(.status-badge) {
+  overflow: visible;
+}
+
+.table th:first-child,
+.table td:first-child {
+  padding-left: 18px;
+}
+
+.table th:last-child,
+.table td:last-child {
+  padding-right: 18px;
+}
+
+/* Naam bewerken in de tabel: ziet eruit als tekst, wordt een veld bij aanwijzen */
+.inlineInput {
+  height: 30px;
+  margin-left: -9px;
+  width: calc(100% + 9px);
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.inlineInput:hover:not(:disabled) {
+  border-color: var(--border);
+  background: #fff;
+}
+
+.inlineInput:focus {
+  background: #fff;
+}
+
+.inlineInput:disabled {
+  background: transparent;
+  color: var(--text-primary);
+}
+
+.inlineInput::placeholder {
+  color: var(--text-muted);
+  font-weight: 500;
+  font-style: italic;
+}
+
+.cellSelect {
+  max-width: 200px;
+  height: 30px;
+}
+
+.email {
+  color: var(--text-primary) !important;
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.empty {
+  padding: 0 18px !important;
+  color: var(--text-muted) !important;
+}
+
+.delete {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--danger);
+  font-size: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.delete:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.headerButton {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* Toevoegen / wijzigen */
+.panel {
+  border-bottom: 1px solid var(--border-light);
+  background: var(--surface-muted);
+  padding: 14px 18px;
+}
+
+.panelTitle {
+  margin-bottom: 10px;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 220px));
+  gap: 10px 12px;
+}
+
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.field > span {
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.hint {
+  margin: 10px 0 0;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.hint b {
+  color: var(--text-primary);
+  font-weight: 650;
+}
+
+.panelActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
 }
 
 .check {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 9px;
+  margin-right: auto;
+  color: var(--text-primary);
+  font-size: 12px;
 }
 
-.delete {
-  border: 0;
-  background: transparent;
-  color: var(--danger);
-  font-size: 9px;
-}
-
+/* Uitleg rollen */
 .roles {
   border-top: 1px solid var(--border-light);
-  padding: 14px 16px;
+  padding: 14px 18px 16px;
 }
 
-.roles strong {
-  font-size: 10px;
+.rolesTitle {
+  margin-bottom: 8px;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 650;
 }
 
-.roles p {
-  margin: 4px 0 0;
-  color: var(--text-secondary);
-  font-size: 9px;
+.roleList {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+  gap: 0 32px;
+  margin: 0;
+}
+
+.roleItem {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 12px;
+  border-bottom: 1px solid var(--border-light);
+  padding: 8px 0;
+  font-size: 11px;
   line-height: 1.5;
 }
 
-.actions {
-  display: flex;
-  justify-content: flex-end;
-  border-top: 1px solid var(--border-light);
-  padding: 14px 16px;
+.roleItem dt {
+  color: var(--text-primary);
+  font-weight: 650;
 }
 
+.roleItem dd {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+/* Meldingen */
 .success {
   margin-bottom: 14px;
   border: 1px solid #b8ddc9;
-  border-radius: 3px;
+  border-radius: 4px;
   background: var(--success-light);
   padding: 10px 12px;
   color: var(--success);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .notice,
 .errorBox {
   margin-bottom: 14px;
-  border-radius: 3px;
+  border-radius: 4px;
   padding: 12px;
   font-size: 12px;
 }
@@ -73,29 +245,41 @@
   color: var(--danger);
 }
 
-.addForm {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  border-top: 1px solid var(--border-light);
-  padding: 14px 16px;
+@media (max-width: 650px) {
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .roleItem {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  .panelActions > .button {
+    flex: 1 1 auto;
+  }
 }
 
-.addForm strong {
-  width: 100%;
-  font-size: 12px;
+.rolesTitle span {
+  margin-left: 6px;
+  color: var(--text-muted);
+  font-weight: 500;
 }
 
-.addForm .input {
-  width: auto;
-  flex: 1 1 160px;
+/* Rechten openklappen onder een persoon */
+.openRow td {
+  border-bottom-color: transparent;
+  background: var(--surface-muted);
 }
 
-.link {
-  border: 0;
-  background: transparent;
-  color: var(--primary);
-  font-size: 12px;
-  cursor: pointer;
+.rightsRow td {
+  height: auto;
+  background: var(--surface-muted);
+  padding: 4px 18px 18px !important;
+  white-space: normal;
+  overflow: visible;
+}
+
+.rightsRow:hover {
+  background: var(--surface-muted) !important;
 }
