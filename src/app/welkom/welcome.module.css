@@ -17,6 +17,9 @@
 .intro { max-width: 520px; margin: 24px 0 34px; color: #c9d6e6; font-size: 19px; line-height: 1.55; text-wrap: pretty; }
 .instagram { display: inline-flex; align-items: center; gap: 12px; border-radius: 10px; background: #e8aa53; padding: 16px 26px; color: #04172f; font-size: 18px; font-weight: 700; }
 .instagram:hover { background: #f2bd70; }
+.actions { display: flex; flex-wrap: wrap; gap: 14px; }
+.prices { display: inline-flex; align-items: center; border: 1px solid rgba(255, 255, 255, .6); border-radius: 10px; padding: 15px 26px; color: #fff; font-size: 18px; font-weight: 700; }
+.prices:hover { background: #fff; color: #04172f; }
 .page a:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 .hint { margin: 16px 0 0; color: #c9d6e6; font-size: 16px; }
 
@@ -49,6 +52,7 @@
   .hero { padding-right: 20px; padding-left: 20px; }
   .brand > span { display: none; }
   .nav { gap: 16px; }
+  .instagram, .prices { width: 100%; justify-content: center; }
   .order { padding: 18px 14px 16px; }
   .order table { border-spacing: 3px 8px; }
   .order tbody th { font-size: 14px; }

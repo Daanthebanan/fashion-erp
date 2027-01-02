@@ -9,6 +9,7 @@ const texts = {
     intro:
       "STiTch is software voor kledingmerken en importeurs. Je houdt artikelen, orders, inkoop, voorraad en facturen bij in één systeem, per kleur en per maat.",
     instagram: "Volg @stitchfashionerp",
+    prices: { label: "Bekijk de prijzen", href: "/welkom/stitch-prijzen.pdf" },
     hint: "Meer weten? Stuur ons een bericht op Instagram.",
     login: "Inloggen",
     language: { label: "English", href: "/welkom/en", code: "en" },
@@ -37,6 +38,7 @@ const texts = {
     intro:
       "STiTch is software for clothing brands and importers. Keep articles, orders, purchasing, stock and invoices in one system, by colour and by size.",
     instagram: "Follow @stitchfashionerp",
+    prices: { label: "See the prices", href: "/welkom/stitch-pricing.pdf" },
     hint: "Want to know more? Send us a message on Instagram.",
     login: "Log in",
     language: { label: "Nederlands", href: "/welkom", code: "nl" },
@@ -90,14 +92,19 @@ export function WelcomePage({ language }: { language: keyof typeof texts }) {
           <div>
             <h1>{t.title}</h1>
             <p className={styles.intro}>{t.intro}</p>
-            <a className={styles.instagram} href={instagramUrl} target="_blank" rel="noopener noreferrer">
-              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                <rect x="3" y="3" width="18" height="18" rx="5" />
-                <circle cx="12" cy="12" r="4.2" />
-                <circle cx="17.3" cy="6.7" r="1.1" fill="currentColor" stroke="none" />
-              </svg>
-              {t.instagram}
-            </a>
+            <div className={styles.actions}>
+              <a className={styles.instagram} href={instagramUrl} target="_blank" rel="noopener noreferrer">
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                  <rect x="3" y="3" width="18" height="18" rx="5" />
+                  <circle cx="12" cy="12" r="4.2" />
+                  <circle cx="17.3" cy="6.7" r="1.1" fill="currentColor" stroke="none" />
+                </svg>
+                {t.instagram}
+              </a>
+              <a className={styles.prices} href={t.prices.href} target="_blank" rel="noopener">
+                {t.prices.label}
+              </a>
+            </div>
             <p className={styles.hint}>{t.hint}</p>
           </div>
 
