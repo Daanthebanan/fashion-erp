@@ -21,7 +21,7 @@ export default async function ModelStudioPage({ searchParams }: PageProps) {
           <p className={styles.eyebrow}>Fotoshoots met vaste modellen</p>
           <h1 className={styles.title}>Model Studio</h1>
           <p className={styles.description}>
-            Laat een vast Ophea-model een outfit van goedgekeurde packshots
+            Laat een vast model een outfit van goedgekeurde packshots
             dragen, standaard van voren, opzij en van achteren, op een
             locatie naar keuze. Goedgekeurde modelfoto&apos;s komen in de
             Bibliotheek en in het Media Center van elk artikel uit de outfit.

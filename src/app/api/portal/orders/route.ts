@@ -5,7 +5,7 @@ import { resolveSalesPriceWith, safeMoney } from "@/lib/pricing/resolve";
 import { isAllowedDeliveryDate } from "@/lib/portal/delivery-date";
 import { orderNotificationAddress } from "@/lib/portal/order-mail";
 import { sendCustomerOrderConfirmation } from "@/lib/portal/customer-order-mail";
-import { SALES_TERMS_TITLE } from "@/lib/legal/sales-terms";
+import { acceptSalesTerms } from "@/lib/legal/sales-terms-server";
 import { appOrigin } from "@/lib/portal/manage";
 import {
   getPortalContext,
@@ -71,6 +71,9 @@ export async function POST(request: Request) {
   ) {
     return fail(400, "signature");
   }
+
+  const terms = await acceptSalesTerms(getAdminClient(), organizationId, body?.termsVersionId);
+  if (!terms.ok) return fail(terms.reason === "changed" ? 409 : 400, terms.reason === "changed" ? "termsChanged" : "termsMissing");
 
   const profile = await loadPortalProfile(portal);
   const catalog = await loadPortalCatalog(portal, profile);
@@ -244,7 +247,7 @@ export async function POST(request: Request) {
     placedBy,
     termsAcceptedAt: now,
     signature: { name: signerName, image: signature, signedAt: now },
-    termsTitle: SALES_TERMS_TITLE,
+    ...terms.profile,
     shippingCosts,
   };
 

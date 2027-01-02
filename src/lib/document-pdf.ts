@@ -33,9 +33,11 @@ import type {
   DocumentEmailAttachment,
 } from "@/lib/document-emails";
 import {
-  SALES_TERMS_TEXT,
-  SALES_TERMS_TITLE,
+  isSalesTermsHeading,
+  salesTermsParagraphs,
+  type SalesTerms,
 } from "@/lib/legal/sales-terms";
+import { fetchSalesTerms } from "@/lib/legal/sales-terms-client";
 
 type MatrixRow = {
   label: string;
@@ -3064,6 +3066,7 @@ function drawNotes(
 function drawOrderApprovalBlock(
   pdf: jsPDF,
   startY: number,
+  hasTerms: boolean,
   signature?: OrderSignature,
 ) {
   const blockHeight = 53;
@@ -3082,7 +3085,7 @@ function drawOrderApprovalBlock(
   pdf.setFontSize(6.8);
 
   const statement = pdf.splitTextToSize(
-    "Met ondertekening van deze orderbevestiging bevestigt u akkoord te gaan met de vermelde artikelen, aantallen, prijzen, levervoorwaarden en overige afspraken. De toepasselijke algemene verkoopvoorwaarden zijn opgenomen op de volgende pagina's van dit document.",
+    `Met ondertekening van deze orderbevestiging bevestigt u akkoord te gaan met de vermelde artikelen, aantallen, prijzen, levervoorwaarden en overige afspraken.${hasTerms ? " De toepasselijke algemene verkoopvoorwaarden zijn opgenomen op de volgende pagina's van dit document." : ""}`,
     CONTENT_WIDTH,
   );
 
@@ -3093,7 +3096,9 @@ function drawOrderApprovalBlock(
   }
 
   pdf.text(
-    "Voor akkoord, met inachtneming van de algemene verkoopvoorwaarden.",
+    hasTerms
+      ? "Voor akkoord, met inachtneming van de algemene verkoopvoorwaarden."
+      : "Voor akkoord.",
     MARGIN_X,
     y + 15,
   );
@@ -3194,11 +3199,8 @@ function drawSignatureImage(
 }
 
 
-function drawSalesTermsPages(pdf: jsPDF) {
-  const paragraphs = SALES_TERMS_TEXT
-    .split(/\n\s*\n/)
-    .map((paragraph) => paragraph.trim())
-    .filter(Boolean);
+function drawSalesTermsPages(pdf: jsPDF, terms: SalesTerms) {
+  const paragraphs = salesTermsParagraphs(terms.body);
 
   const topY = 17;
   const bottomY = FOOTER_Y - 12;
@@ -3218,8 +3220,8 @@ function drawSalesTermsPages(pdf: jsPDF) {
 
     pdf.text(
       continuation
-        ? `${SALES_TERMS_TITLE} – VERVOLG`
-        : SALES_TERMS_TITLE,
+        ? `${terms.title} – VERVOLG`
+        : terms.title,
       MARGIN_X,
       y,
     );
@@ -3242,7 +3244,7 @@ function drawSalesTermsPages(pdf: jsPDF) {
 
   paragraphs.forEach((paragraph) => {
     const isArticleHeading =
-      /^Artikel\s+\d+/i.test(paragraph);
+      isSalesTermsHeading(paragraph);
 
     pdf.setFont(
       "helvetica",
@@ -3428,6 +3430,18 @@ export async function createBusinessDocumentPdf(
   );
   const settings = getCompanySettings();
 
+  // Een ondertekende order toont de versie waar de klant mee akkoord ging,
+  // een andere order de geldende voorwaarden van dit bedrijf.
+  const terms =
+    documentType === "SALES_ORDER_CONFIRMATION"
+      ? await fetchSalesTerms(
+          String(
+            (getSalesOrderById(referenceId) as Record<string, unknown> | undefined)
+              ?.termsVersionId ?? "",
+          ),
+        )
+      : null;
+
   await attachCurrentCustomerData(
     definition,
   );
@@ -3510,6 +3524,7 @@ export async function createBusinessDocumentPdf(
           y = drawOrderApprovalBlock(
             pdf,
             y + 5,
+            Boolean(terms),
             definition.signature,
           );
         }
@@ -3534,6 +3549,7 @@ export async function createBusinessDocumentPdf(
       drawOrderApprovalBlock(
         pdf,
         y + 5,
+        Boolean(terms),
         definition.signature,
       );
     }
@@ -3543,7 +3559,7 @@ export async function createBusinessDocumentPdf(
     definition.documentType ===
     "SALES_ORDER_CONFIRMATION"
   ) {
-    drawSalesTermsPages(pdf);
+    if (terms) drawSalesTermsPages(pdf, terms);
   }
 
   const pageCount = pdf.getNumberOfPages();

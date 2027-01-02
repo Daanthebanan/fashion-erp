@@ -23,6 +23,8 @@ const agentApiRules: { prefix: string; methods?: string[]; exact?: boolean }[] =
   { prefix: "/api/sales-orders" },
   { prefix: "/api/availability", methods: ["GET"] },
   { prefix: "/api/members", methods: ["GET"] },
+  // De klant gaat bij de agent akkoord met deze voorwaarden.
+  { prefix: "/api/sales-terms", methods: ["GET"], exact: true },
 ];
 
 // Onderdelen van verkooporders die alleen de binnendienst mag gebruiken.

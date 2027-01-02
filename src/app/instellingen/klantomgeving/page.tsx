@@ -122,7 +122,7 @@ export default function CustomerEnvironmentSettingsPage() {
                 />
               </label>
               <label>
-                Webadres (bijvoorbeeld ophea)
+                Webadres (bijvoorbeeld jouwmerk)
                 <input
                   value={settings.slug}
                   disabled={!canEdit}

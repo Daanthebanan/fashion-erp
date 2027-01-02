@@ -23,7 +23,7 @@ type Texts = Record<
   | "total" | "subtotal" | "shipping" | "free" | "freeReached" | "freeProgress" | "vat"
   | "deliveryDate" | "earliest" | "notes" | "place" | "placing" | "exclVat"
   | "errorEmpty" | "errorDate" | "errorNotEnough" | "errorUnavailable" | "errorGeneric"
-  | "termsAccept" | "termsLink" | "errorTerms" | "marketingOptIn"
+  | "termsAccept" | "termsLink" | "errorTerms" | "errorTermsChanged" | "errorTermsMissing" | "marketingOptIn"
   | "signature" | "signatureHint" | "signatureClear" | "signerName" | "errorSignature"
   | "completeOrder" | "completeOrderIntro" | "itemsInCart" | "pieces" | "amount"
   | "brand" | "season" | "colorCode" | "salesPrice" | "rrp",
@@ -48,6 +48,7 @@ export function CartView({
   details,
   suggestions,
   marketingOptedIn,
+  termsVersionId,
   texts,
 }: {
   organizationId: string;
@@ -61,6 +62,8 @@ export function CartView({
   suggestions: Suggestion[];
   /** Staat de klant al ingeschreven voor mails? Dan geen vinkje tonen. */
   marketingOptedIn: boolean;
+  /** De versie van de voorwaarden waar de klant hier mee akkoord gaat. */
+  termsVersionId: string;
   texts: Texts;
 }) {
   const router = useRouter();
@@ -183,6 +186,7 @@ export function CartView({
         deliveryDate,
         notes,
         termsAccepted,
+        termsVersionId,
         marketingOptIn: marketing,
         signature,
         signerName: signerName.trim(),
@@ -208,6 +212,13 @@ export function CartView({
     }
     if (body?.error === "deliveryDate") return setError(texts.errorDate);
     if (body?.error === "terms") return setError(texts.errorTerms);
+    if (body?.error === "termsMissing") return setError(texts.errorTermsMissing);
+    if (body?.error === "termsChanged") {
+      // Nieuwe versie ophalen; de klant moet opnieuw akkoord gaan.
+      setTermsAccepted(false);
+      router.refresh();
+      return setError(texts.errorTermsChanged);
+    }
     if (body?.error === "signature") return setError(texts.errorSignature);
     if (body?.error === "empty") return setError(texts.errorEmpty);
     setError(texts.errorGeneric);
@@ -415,7 +426,7 @@ export function CartView({
               checked={termsAccepted}
               onChange={(event) => {
                 setTermsAccepted(event.target.checked);
-                if (event.target.checked && error === texts.errorTerms) setError("");
+                if (event.target.checked && (error === texts.errorTerms || error === texts.errorTermsChanged)) setError("");
               }}
             />
             <span>

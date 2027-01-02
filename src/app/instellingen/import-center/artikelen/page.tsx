@@ -217,7 +217,7 @@ const EXAMPLE_MARKER = "Voorbeeldregel";
 const TEMPLATE_EXAMPLE_ROW: (string | number)[] = [
   "",
   "Helena",
-  "Ophea",
+  "Jouw merk",
   "AW27",
   "Blazer",
   "LUMA s.r.l",

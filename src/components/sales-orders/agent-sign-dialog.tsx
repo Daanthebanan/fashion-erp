@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { SignaturePad } from "@/components/signature/signature-pad";
-import { SALES_TERMS_TEXT, SALES_TERMS_TITLE } from "@/lib/legal/sales-terms";
+import type { SalesTerms } from "@/lib/legal/sales-terms";
+import { fetchSalesTerms } from "@/lib/legal/sales-terms-client";
 
-export type OrderSignature = { signerName: string; signature: string; termsAccepted: true };
+export type OrderSignature = { signerName: string; signature: string; termsAccepted: true; termsVersionId: string };
 
 /**
  * Venster waarin de klant (winkelier) bij de agent tekent voordat de order
@@ -30,13 +31,28 @@ export function AgentSignDialog({
   const [signerName, setSignerName] = useState(defaultSigner);
   const [signature, setSignature] = useState("");
   const [terms, setTerms] = useState(false);
+  const [salesTerms, setSalesTerms] = useState<SalesTerms | null>(null);
   const [showTerms, setShowTerms] = useState(false);
   const [error, setError] = useState("");
 
+  useEffect(() => {
+    fetchSalesTerms()
+      .then((loaded) => {
+        setSalesTerms(loaded);
+        if (!loaded) {
+          setError("Er zijn nog geen verkoopvoorwaarden. Een eigenaar of administrator vult ze in bij Instellingen → Verkoopvoorwaarden.");
+        }
+      })
+      .catch((reason: unknown) =>
+        setError(reason instanceof Error ? reason.message : "De verkoopvoorwaarden konden niet worden geladen."),
+      );
+  }, []);
+
   function confirm() {
+    if (!salesTerms) return;
     if (!signerName.trim() || !signature) return setError("Vul de naam in en laat de klant tekenen.");
     if (!terms) return setError("De klant moet akkoord gaan met de verkoopvoorwaarden.");
-    onConfirm({ signerName: signerName.trim(), signature, termsAccepted: true });
+    onConfirm({ signerName: signerName.trim(), signature, termsAccepted: true, termsVersionId: salesTerms.id });
   }
 
   return (
@@ -101,7 +117,7 @@ export function AgentSignDialog({
             .
           </span>
         </label>
-        {showTerms && (
+        {showTerms && salesTerms && (
           <div
             style={{
               marginTop: 10,
@@ -116,9 +132,9 @@ export function AgentSignDialog({
               color: "#3b4654",
             }}
           >
-            <strong>{SALES_TERMS_TITLE}</strong>
+            <strong>{salesTerms.title}</strong>
             {"\n\n"}
-            {SALES_TERMS_TEXT}
+            {salesTerms.body}
           </div>
         )}
 
@@ -133,7 +149,7 @@ export function AgentSignDialog({
             style={{ padding: "9px 16px", border: "1px solid #c6ccd4", borderRadius: 6, background: "#fff", font: "inherit", cursor: "pointer" }}>
             Annuleren
           </button>
-          <button type="button" onClick={confirm} disabled={busy}
+          <button type="button" onClick={confirm} disabled={busy || !salesTerms}
             style={{ padding: "9px 16px", border: 0, borderRadius: 6, background: "#0875c1", color: "#fff", font: "inherit", fontWeight: 600, cursor: "pointer" }}>
             {busy ? "Bezig…" : confirmLabel}
           </button>

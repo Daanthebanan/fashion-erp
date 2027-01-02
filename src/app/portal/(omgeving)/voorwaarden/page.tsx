@@ -1,21 +1,23 @@
 import { requirePortalCustomer } from "@/lib/portal/server";
-import { SALES_TERMS_TEXT, SALES_TERMS_TITLE } from "@/lib/legal/sales-terms";
+import { isSalesTermsHeading, salesTermsParagraphs } from "@/lib/legal/sales-terms";
+import { loadSalesTerms } from "@/lib/legal/sales-terms-server";
+import { getAdminClient } from "@/lib/supabase/admin";
 import styles from "../../portal-app.module.css";
 
 export default async function PortalTermsPage() {
-  const { t } = await requirePortalCustomer();
-  const blocks = SALES_TERMS_TEXT.split(/\n\s*\n/).map((block) => block.trim()).filter(Boolean);
+  const { t, active } = await requirePortalCustomer();
+  const terms = await loadSalesTerms(getAdminClient(), active.organizationId);
 
   return (
     <>
       <h1 className={styles.pageTitle}>{t("termsTitle")}</h1>
       <p className={styles.pageIntro}>
-        {t("termsIntro")} {t("termsDutchOnly")}
+        {terms ? `${t("termsIntro")} ${t("termsDutchOnly")}` : t("errorTermsMissing")}
       </p>
-      <section className={styles.card} style={{ maxWidth: 820, lineHeight: 1.6 }}>
-        <h2 className={styles.cardTitle}>{SALES_TERMS_TITLE}</h2>
-        {blocks.map((block, index) =>
-          /^Artikel \d+/.test(block) ? (
+      {terms && <section className={styles.card} style={{ maxWidth: 820, lineHeight: 1.6 }}>
+        <h2 className={styles.cardTitle}>{terms.title}</h2>
+        {salesTermsParagraphs(terms.body).map((block, index) =>
+          isSalesTermsHeading(block) ? (
             <h3 key={index} style={{ margin: "22px 0 6px", fontSize: 15 }}>
               {block}
             </h3>
@@ -25,7 +27,7 @@ export default async function PortalTermsPage() {
             </p>
           ),
         )}
-      </section>
+      </section>}
     </>
   );
 }

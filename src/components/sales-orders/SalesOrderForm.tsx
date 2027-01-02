@@ -629,7 +629,7 @@ export function SalesOrderForm({
         discountPercentage: customer.discountPercentage,
         notes,
         ...(signed
-          ? { signerName: signed.signerName, signatureImage: signed.signature, termsAccepted: true }
+          ? { signerName: signed.signerName, signatureImage: signed.signature, termsAccepted: true, termsVersionId: signed.termsVersionId }
           : {}),
         lines: selectedLines.map((line) => ({
           productId: line.productId,

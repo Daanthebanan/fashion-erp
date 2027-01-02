@@ -434,7 +434,7 @@ export default function SalesOrderDetailPage() {
               {order.submittedAt && (
                 <a
                   className={exactButton.outline}
-                  href={`mailto:${access?.organizationEmail ?? ""}?subject=${encodeURIComponent(`Wijziging order ${order.orderNumber}`)}&body=${encodeURIComponent(`Beste ${access?.organizationName || "Ophea"},\n\nGraag de volgende wijziging in order ${order.orderNumber} (${order.customerName}):\n\n\nMet vriendelijke groet,\n${access?.fullName || access?.email || ""}${access?.agencyName ? `\n${access.agencyName}` : ""}`)}`}
+                  href={`mailto:${access?.organizationEmail ?? ""}?subject=${encodeURIComponent(`Wijziging order ${order.orderNumber}`)}&body=${encodeURIComponent(`Beste ${access?.organizationName || "collega"},\n\nGraag de volgende wijziging in order ${order.orderNumber} (${order.customerName}):\n\n\nMet vriendelijke groet,\n${access?.fullName || access?.email || ""}${access?.agencyName ? `\n${access.agencyName}` : ""}`)}`}
                 >
                   Wijziging doorgeven
                 </a>
@@ -592,7 +592,7 @@ export default function SalesOrderDetailPage() {
           }).format(new Date(order.submittedAt))}{" "}
           door {describeCreator(order, members)}.
           {isAgent
-            ? " Deze order is geplaatst vóór de nieuwe werkwijze; Ophea bevestigt hem nog. Moet er iets veranderen? Gebruik ‘Wijziging doorgeven’."
+            ? ` Deze order is geplaatst vóór de nieuwe werkwijze; ${access?.organizationName || "het bedrijf"} bevestigt hem nog. Moet er iets veranderen? Gebruik ‘Wijziging doorgeven’.`
             : " Controleer de order, pas hem zo nodig aan en bevestig hem."}
         </DetailNotice>
       )}

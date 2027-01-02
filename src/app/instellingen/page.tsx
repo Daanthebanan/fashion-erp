@@ -60,6 +60,13 @@ const settings = [
     label: "B2B",
   },
   {
+    title: "Verkoopvoorwaarden",
+    description:
+      "De voorwaarden waar klanten mee akkoord gaan en die achter de orderbevestiging staan.",
+    href: "/instellingen/verkoopvoorwaarden",
+    label: "Documenten",
+  },
+  {
     title: "Modules",
     description:
       "Schakel optionele onderdelen zoals Productie in of uit.",

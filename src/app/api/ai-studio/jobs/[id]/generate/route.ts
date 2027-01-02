@@ -317,7 +317,7 @@ function createModelShotPrompt({
   }
 
   return [
-    "Create a premium photorealistic fashion photo for the ecommerce lookbook of the clothing brand Ophea.",
+    "Create a premium photorealistic fashion photo for the ecommerce lookbook of a clothing brand.",
     ...imageGuide,
     outfit.length > 0
       ? `The outfit: ${outfit

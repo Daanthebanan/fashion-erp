@@ -8,6 +8,8 @@ import {
 import { earliestDeliveryDate } from "@/lib/portal/delivery-date";
 import { loadMarketingOptIn } from "@/lib/portal/server";
 import { formatDate } from "@/lib/portal/i18n";
+import { loadSalesTerms } from "@/lib/legal/sales-terms-server";
+import { getAdminClient } from "@/lib/supabase/admin";
 import { CartView, type Suggestion } from "./cart-view";
 import styles from "../../portal-app.module.css";
 
@@ -20,7 +22,10 @@ export default async function PortalCartPage() {
     loadPortalColorImages(context),
   ]);
   const earliest = earliestDeliveryDate();
-  const marketingOptedIn = await loadMarketingOptIn(context);
+  const [marketingOptedIn, terms] = await Promise.all([
+    loadMarketingOptIn(context),
+    loadSalesTerms(getAdminClient(), context.active.organizationId),
+  ]);
 
   // Foto per artikel en kleur (voorkant), vers opgehaald: links in de browser
   // verlopen na een uur.
@@ -69,6 +74,7 @@ export default async function PortalCartPage() {
         details={details}
         suggestions={tiles}
         marketingOptedIn={marketingOptedIn}
+        termsVersionId={terms?.id ?? ""}
         texts={{
           empty: t("cartEmpty"),
           termsAccept: t("termsAccept"),
@@ -79,6 +85,8 @@ export default async function PortalCartPage() {
           errorSignature: t("errorSignature"),
           termsLink: t("termsLink"),
           errorTerms: t("errorTerms"),
+          errorTermsChanged: t("errorTermsChanged"),
+          errorTermsMissing: t("errorTermsMissing"),
           marketingOptIn: t("marketingOptIn"),
           continueShopping: t("continueShopping"),
           remove: t("remove"),

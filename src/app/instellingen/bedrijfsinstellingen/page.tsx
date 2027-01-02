@@ -510,7 +510,7 @@ export default function CompanySettingsPage() {
                         emailFromName: event.target.value,
                       })
                     }
-                    placeholder="Bijvoorbeeld Dooruiter"
+                    placeholder="Bijvoorbeeld de naam van je merk"
                   />
                 </label>
 
@@ -524,7 +524,7 @@ export default function CompanySettingsPage() {
                         emailFromAddress: event.target.value,
                       })
                     }
-                    placeholder="kim@dooruiter.nl"
+                    placeholder="info@jouwmerk.nl"
                   />
                 </label>
 
@@ -538,7 +538,7 @@ export default function CompanySettingsPage() {
                         emailReplyTo: event.target.value,
                       })
                     }
-                    placeholder="kim@dooruiter.nl"
+                    placeholder="info@jouwmerk.nl"
                   />
                 </label>
 

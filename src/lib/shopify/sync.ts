@@ -346,7 +346,8 @@ function buildProductSetInput({
     input.handle = slugify(product.name);
     input.status = "ACTIVE";
     if (createCollections?.length) input.collections = createCollections;
-    input.vendor = product.brand || "Ophea";
+    // Zonder merk vult Shopify zelf de naam van de winkel in.
+    if (product.brand) input.vendor = product.brand;
     if (product.category) input.productType = product.category;
     const description = buildDescription(product);
     if (description) input.descriptionHtml = description;
